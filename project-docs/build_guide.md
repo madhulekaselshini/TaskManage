@@ -347,8 +347,8 @@ refresh. Do not claim database persistence yet.
 
 ### Agent tasks
 
-1.  Check whether PostgreSQL is installed and running, or identify the
-    required user setup.
+1.  Use the selected Supabase PostgreSQL project as the database host;
+    do not require a separate local PostgreSQL installation.
 2.  Add Prisma using a version compatible with the repository.
 3.  Configure the database connection through an environment variable
     such as `DATABASE_URL`.
@@ -366,6 +366,17 @@ refresh. Do not claim database persistence yet.
     approved.
 12. Do not put real user passwords or secrets in seed data.
 
+For local development, use the Supabase **Session pooler** URI copied
+from the project dashboard. It is suitable for the long-lived Next.js
+development server and Prisma migrations. Do not use the transaction
+pooler for this setup. Keep the URI in the ignored `.env` file and never
+expose it to browser code. Auth.js remains the authentication provider;
+do not add Supabase Auth or the Supabase JavaScript client.
+
+Apply committed migrations to Supabase with `prisma migrate deploy`.
+Use `prisma migrate dev` only when intentionally creating a new migration
+and a development shadow database is available.
+
 ### Deliverables
 
 -   PostgreSQL connection configuration.
@@ -373,7 +384,7 @@ refresh. Do not claim database persistence yet.
 -   Initial database migration.
 -   Generated Prisma Client.
 -   Safe environment-variable example.
--   Documented local database setup instructions.
+-   Documented Supabase database setup instructions.
 
 ### Acceptance checklist
 

@@ -1,0 +1,52 @@
+import { prisma } from "@/lib/prisma";
+import { getTaskUserId, readJsonBody, toTaskResponse } from "@/lib/task-api";
+import { validateTaskInput } from "@/lib/task-validation";
+
+const taskSelection = {
+  id: true,
+  title: true,
+  description: true,
+  status: true,
+  priority: true,
+  dueDate: true,
+  createdAt: true,
+};
+
+export async function GET() {
+  const userId = await getTaskUserId();
+  if (!userId) {
+    return Response.json({ error: "Sign in to view your tasks." }, { status: 401 });
+  }
+
+  const tasks = await prisma.task.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: taskSelection,
+  });
+
+  return Response.json({ tasks: tasks.map(toTaskResponse) });
+}
+
+export async function POST(request) {
+  const userId = await getTaskUserId();
+  if (!userId) {
+    return Response.json({ error: "Sign in to create a task." }, { status: 401 });
+  }
+
+  const body = await readJsonBody(request);
+  if (body.error) {
+    return Response.json({ error: body.error }, { status: 400 });
+  }
+
+  const validation = validateTaskInput(body.data);
+  if (validation.error) {
+    return Response.json({ error: validation.error }, { status: 400 });
+  }
+
+  const task = await prisma.task.create({
+    data: { ...validation.data, userId },
+    select: taskSelection,
+  });
+
+  return Response.json({ task: toTaskResponse(task) }, { status: 201 });
+}

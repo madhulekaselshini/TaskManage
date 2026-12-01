@@ -94,7 +94,11 @@ TaskManage will be a **single Next.js full-stack application**.
 -   Next.js server-side functionality and Route Handlers will handle
     backend operations.
 -   Prisma will communicate with PostgreSQL.
+-   Supabase may host PostgreSQL; application database access remains
+    server-side through Prisma.
 -   Auth.js will manage authentication and sessions.
+-   Supabase Auth and the Supabase JavaScript client are not part of the
+    selected authentication/database integration.
 
 A separate Express.js backend is not required for the planned
 application.

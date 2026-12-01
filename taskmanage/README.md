@@ -1,3 +1,45 @@
+# TaskManage
+
+TaskManage is a personal task management application built with Next.js, React, JavaScript, and Tailwind CSS. Supabase hosts the PostgreSQL database; Prisma is the server-side database client. Auth.js handles email/password authentication, and task operations use the signed-in user's database records. Supabase Auth and the Supabase JavaScript client are not used.
+
+## Supabase database setup
+
+Prerequisites: Node.js and a Supabase project.
+
+1. Create a Supabase project and keep its database password private.
+2. In the Supabase Dashboard, open **Connect**, select **Session pooler**, and copy its connection URI. Use the URI from the dashboard rather than composing one manually. The session pooler works for local development and Prisma migrations; do not use the transaction pooler for this setup.
+3. From this directory, copy `.env.example` to `.env` and replace `DATABASE_URL` with the complete Session pooler URI. Percent-encode reserved characters in the password if needed. Never commit `.env` or expose this URL to browser code.
+4. Generate a private Auth.js secret and add it as `AUTH_SECRET` in `.env`:
+
+   ```powershell
+   node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+   ```
+
+   Keep the generated value private; do not commit it.
+5. Install dependencies, validate the schema, and apply the checked-in migration:
+
+   ```powershell
+   npm install
+   npm run db:validate
+   npm run db:generate
+   npm run db:migrate
+   ```
+
+6. Start the development server:
+
+   ```powershell
+   npm run dev
+   ```
+
+`db:migrate` requires the Supabase project to be available. It applies the existing initial migration to the project's `public` schema. The generated Prisma Client is written to the ignored `generated/prisma` directory.
+Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately creating a new migration during development.
+
+## Next.js scripts
+
+The project also provides the standard Next.js `build`, `start`, and `lint` scripts.
+
+---
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
 
 ## Getting Started
