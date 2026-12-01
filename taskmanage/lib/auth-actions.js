@@ -2,7 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { hash } from "bcryptjs";
-import { AuthError } from "next-auth";
+import { CredentialsSignin } from "next-auth";
 import { Prisma } from "../generated/prisma/client.ts";
 import { redirect } from "next/navigation";
 import { signIn, signOut } from "../auth.js";
@@ -68,7 +68,7 @@ export async function loginUser(_previousState, formData) {
       redirectTo: "/",
     });
   } catch (error) {
-    if (error instanceof AuthError) {
+    if (error instanceof CredentialsSignin) {
       return { error: "Email or password is incorrect." };
     }
 
