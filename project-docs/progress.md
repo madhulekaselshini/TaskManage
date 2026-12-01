@@ -528,13 +528,13 @@ checks must be listed.
 ### Phase 7 evidence and notes
 
 -   Hosting provider: Vercel selected; no project is linked yet and Vercel CLI is not installed/authenticated.
--   Repository setup: Git origin is configured on `main`; current project changes are uncommitted. Set Vercel's project root directory to `taskmanage`.
+-   Repository setup: Commit `701c3b5` was pushed to `origin/main`; `.env` was excluded. Set Vercel's project root directory to `taskmanage`.
 -   Environment setup: `DATABASE_URL` and `AUTH_SECRET` must be entered directly in Vercel's environment settings. Do not upload `.env` or share secret values in chat.
 -   Production URL:
 -   Database provider:
 -   Deployment date:
 -   Tests performed:
--   Known issues: Deployment cannot proceed until the current changes are pushed and the Vercel project/environment are configured.
+-   Known issues: Deployment is waiting for a Vercel project to be imported from GitHub and for `DATABASE_URL` and `AUTH_SECRET` to be configured in Vercel's environment settings.
 
 **Phase 7 acceptance:** The deployed application, database,
 authentication, and main user journeys must all be verified.
