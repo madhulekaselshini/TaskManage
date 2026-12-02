@@ -73,6 +73,12 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 
 ## Deploy on Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+TaskManage is deployed to Vercel from the `madhulekaselshini/TaskManage` GitHub repository.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Set the Vercel project **Root Directory** to `taskmanage`.
+- Add `DATABASE_URL` (Supabase Session Pooler URI) and `AUTH_SECRET` as Production environment variables. Never commit or share their values.
+- Use `npm run build` as the build command; it generates Prisma Client before building Next.js.
+- After changing an environment variable, redeploy so the deployment uses the updated value.
+- After deployment, verify registration, login, and task persistence.
+
+Production site: <https://task-manage-q28r-git-main-madhulekaselshini.vercel.app/>

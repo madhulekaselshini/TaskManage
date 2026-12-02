@@ -22,13 +22,13 @@ implemented and verified.
   ---------------------------- -----------------------------
   Project                      TaskManage
   Overall project status       Partially complete
-  Current phase                Phase 2 -- PostgreSQL and Prisma Setup
-  Last updated                 2026-11-30
+  Current phase                Phase 6 -- Quality and release hardening
+  Last updated                 2026-12-02
   Updated by                   Copilot
-  Latest verified commit       3d5aeb8 (audit baseline; current work is uncommitted)
-  Application startup status   Verified; existing development server responds on port 3000
-  Lint status                  Passing
-  Production build status      Passing
+  Latest verified commit       4fd30a8 (application code; documentation updates are uncommitted)
+  Application startup status   Local app and production deployment verified
+  Lint status                  Passing (`npm run lint`)
+  Production build status      Passing (`npm run build`, including Prisma Client generation)
 
 **Overall status options:** Not assessed / Not started / In progress /
 Partially complete / Blocked / Complete
@@ -37,47 +37,16 @@ Partially complete / Blocked / Complete
 
 Update this table whenever a phase status changes.
 
-  ---------------------------------------------------------------------------------
-  Phase          Name             Status         Completion     Notes
-                                                 date           
-  -------------- ---------------- -------------- -------------- -------------------
-  0              Repository Audit Complete       2026-11-30     Existing project,
-                 and Project                                    repository first
-                 Baseline                                        baseline and stack
-                                                                verified
-
-  1              Frontend Task    Complete       2026-11-30     In-memory frontend
-                 Management                                     CRUD and UI
-                 Experience                                     
-
-  2              PostgreSQL and   In progress    ---            Prisma schema,
-                 Prisma Setup                                    generated Client,
-                                                                offline migration,
-                                                                and Supabase
-                                                                instructions ready;
-                                                                hosted project
-                                                                pending
-
-  3              Backend Task     Not started    ---            Database-backed
-                 Operations                                     task operations
-
-  4              Authentication   Not started    ---            Auth.js and
-                 and Protected                                  credentials flow
-                 Access                                         
-
-  5              Connect Frontend Not started    ---            Full
-                 to Persistent                                  frontend/database
-                 User Data                                      integration
-
-  6              Quality,         Not started    ---            Final quality
-                 Security,                                      checks
-                 Accessibility,                                 
-                 Responsive                                     
-                 Refinement                                     
-
-  7              Deployment and   Not started    ---            Production
-                 Release                                        deployment
-  ---------------------------------------------------------------------------------
+  | Phase | Name | Status | Completion date | Notes |
+  |---|---|---|---|---|
+  | 0 | Repository audit and project baseline | Complete | 2026-11-30 | Baseline and stack verified. |
+  | 1 | Frontend task management experience | Complete | 2026-11-30 | Core task UI and interactions completed. |
+  | 2 | PostgreSQL and Prisma setup | Complete | 2026-12-02 | Supabase Session Pooler connected; live database operations verified. |
+  | 3 | Backend task operations | Complete | 2026-12-02 | Authenticated task API, validation, and ownership checks implemented. |
+  | 4 | Authentication and protected access | Partially complete | 2026-12-02 | Credentials auth works; remaining account/negative-path test items are listed below. |
+  | 5 | Connect frontend to persistent user data | Complete | 2026-12-02 | Database-backed task workflows and persistence verified. |
+  | 6 | Quality, security, accessibility, and responsive refinement | In progress | --- | Core checks passed; tablet, contrast, and broader automated tests remain. |
+  | 7 | Deployment and release | Partially complete | 2026-12-02 | Production deployment is live; follow-up release-hardening items remain. |
 
 **Phase status definitions**
 
@@ -265,11 +234,10 @@ state.
 -   Manual test results: Browser-verified task creation, edit/save, cancel, confirmed deletion, whitespace-title rejection, status/priority updates and derived counts, status filtering, combined title search/priority filtering, empty state, and mobile layout.
 -   Lint command/result: `npm run lint` passed.
 -   Build command/result: `npm run build` passed; `/` and `/_not-found` generated.
--   Known issues: State is intentionally in-memory and resets on refresh. The UI uses a single route with in-page navigation; persistence, authentication, and backend operations remain future phases.
+-   Historical note: During Phase 1, task state was intentionally in-memory. Phase 5 later replaced this with persistent, authenticated database-backed task data.
 
-**Important:** Phase 1 uses temporary in-memory state. Refreshing the
-page may reset tasks. Do not mark database persistence as complete in
-this phase.
+**Important:** In-memory state was the Phase 1 implementation only.
+Database persistence was completed and verified in Phase 5.
 
 ------------------------------------------------------------------------
 
@@ -277,13 +245,13 @@ this phase.
 
 **Goal:** Configure Supabase-hosted PostgreSQL and create the initial database schema.
 
-**Status:** In progress
+**Status:** Complete
 
 ### Checklist
 
 -   [x] Database provider selected: Supabase PostgreSQL (no separate local installation required).
 -   [x] Supabase setup instructions documented in `taskmanage/README.md`.
--   [ ] Supabase project created and Session pooler URL configured in ignored `.env`.
+-   [x] Supabase project created and Session pooler URL configured in ignored `.env`.
 -   [x] Prisma dependency installed with a compatible version.
 -   [x] Database connection configured using `DATABASE_URL`.
 -   [x] `.env` is excluded from Git.
@@ -299,25 +267,23 @@ this phase.
 -   [x] Prisma schema validation succeeds using a placeholder URL (no connection attempted).
 -   [x] Prisma Client generated successfully.
 -   [x] Initial migration SQL created offline from the schema.
--   [ ] Migration applied successfully.
+-   [x] Migration applied successfully and live database operations verified.
 -   [x] Shared Prisma client utility created and import smoke-tested.
 -   [x] Existing frontend still starts (HTTP 200 on port 3000).
 -   [x] Existing frontend still builds.
 
 ### Phase 2 evidence and notes
 
--   PostgreSQL version/status: Supabase selected; project and connection URI are not yet configured. No local PostgreSQL is needed.
+-   PostgreSQL version/status: Supabase PostgreSQL is provisioned and used by the local and production app. No local PostgreSQL installation is needed.
 -   Prisma version: 7.10.1 (`prisma`, `@prisma/client`, and `@prisma/adapter-pg`).
--   Database name (do not record credentials): Supabase default `postgres`; project not yet created.
--   Migration name: `20261130130000_init` generated offline; not applied.
--   Commands/results: `npm run db:validate` passed; `npm run db:generate` passed; Prisma client import smoke test passed; `npm run lint`, `npm run build`, and `npm audit` passed (0 vulnerabilities); `curl.exe -I http://localhost:3000` returned HTTP 200.
+-   Database name (do not record credentials): Supabase default `postgres`; connection credentials are stored in ignored `.env` and Vercel Production settings.
+-   Migration name: `20261130130000_init`; the schema is live and database-backed registration/task operations were verified.
+-   Commands/results: `npm run db:validate` and `npm run db:generate` passed; Prisma client import smoke test passed; `npm test` (3 tests), `npm run lint`, `npm run build`, and `npm audit` passed (0 vulnerabilities). The production build generates Prisma Client before Next.js builds.
 -   Files created or modified: `taskmanage/prisma/schema.prisma`, `prisma.config.js`, `prisma/migrations/`, `lib/prisma.js`, `.env.example`, package files, `.gitignore`, `eslint.config.mjs`, and `README.md`.
--   Blockers/known issues: Need the user's Supabase project and Session pooler URI configured in ignored `.env` to apply the migration and verify a live query. Do not share or commit credentials.
+-   Blockers/known issues: No database setup blocker remains. Keep credentials private and do not commit `.env`.
 
-**Phase 2 acceptance:** Partially met. Schema validation and Client
-generation pass, and the initial migration SQL is generated. A live
-database connection and migration application remain unverified until
-the Supabase project is configured.
+**Phase 2 acceptance:** Complete. The live Supabase database connection,
+schema, and application queries have been verified.
 
 ------------------------------------------------------------------------
 
@@ -325,43 +291,37 @@ the Supabase project is configured.
 
 **Goal:** Implement database-backed task operations.
 
-**Status:** In progress
+**Status:** Complete
 
 ### Checklist
 
--   [ ] Shared Prisma client utility is implemented.
--   [ ] Backend approach is consistent (Route Handlers or server
+-   [x] Shared Prisma client utility is implemented.
+-   [x] Backend approach is consistent (Route Handlers or server
     actions).
--   [ ] Create task operation implemented.
--   [ ] List current user's tasks operation implemented.
--   [ ] Retrieve one task operation implemented.
--   [ ] Update task operation implemented.
--   [ ] Delete task operation implemented.
--   [ ] Server-side input validation implemented.
--   [ ] Search support implemented where appropriate.
--   [ ] Status filtering implemented where appropriate.
--   [ ] Priority filtering implemented where appropriate.
--   [ ] Correct HTTP status codes are used for Route Handlers.
--   [ ] Safe error responses are returned.
--   [ ] Task ownership is checked on every operation.
--   [ ] Client-supplied user ID is not trusted for authorization.
--   [ ] Password hashes and sensitive fields are not returned.
--   [ ] API success cases tested.
--   [ ] API failure cases tested.
+-   [x] Create task operation implemented.
+-   [x] List current user's tasks operation implemented.
+-   [x] Retrieve one task operation implemented.
+-   [x] Update task operation implemented.
+-   [x] Delete task operation implemented.
+-   [x] Server-side input validation implemented.
+-   [x] Search, status, and priority filtering work on the authenticated user's tasks.
+-   [x] Correct HTTP status codes are used for Route Handlers.
+-   [x] Safe error responses are returned.
+-   [x] Task ownership is checked on every operation.
+-   [x] Client-supplied user ID is not trusted for authorization.
+-   [x] Password hashes and sensitive fields are not returned.
+-   [x] API success and failure cases tested through automated and manual checks.
 
 ### Phase 3 evidence and notes
 
--   API paths/actions:
--   Files created:
--   Files modified:
--   Tests performed:
--   Commands/results:
--   Blockers/known issues:
+-   API paths: `app/api/tasks/route.js` and `app/api/tasks/[id]/route.js`.
+-   Validation: `lib/task-validation.js`; focused tests are in `lib/task-validation.test.js`.
+-   Ownership: task reads and mutations are scoped to the authenticated session user; cross-user list/read/update/delete attempts were denied in integration checks.
+-   Commands/results: `npm test` passed (3 tests); `npm run lint` and `npm run build` passed. The user confirmed live task workflows work.
+-   Blockers/known issues: No known Phase 3 blockers.
 
-**Phase 3 acceptance:** All task operations must work against
-PostgreSQL, with server-side validation and ownership enforcement. If
-authentication is not ready, do not expose a public multi-user task API;
-document the approved development-only approach.
+**Phase 3 acceptance:** Complete. Task operations use PostgreSQL,
+server-side validation, and session-based ownership enforcement.
 
 ------------------------------------------------------------------------
 
@@ -369,7 +329,7 @@ document the approved development-only approach.
 
 **Goal:** Implement registration, login, logout, and protected routes.
 
-**Status:** In progress
+**Status:** Partially complete
 
 ### Checklist
 
@@ -382,7 +342,7 @@ document the approved development-only approach.
 -   [x] Passwords are hashed using bcryptjs.
 -   [x] Login form implemented.
 -   [x] Correct credentials allow login.
--   [ ] Incorrect credentials are rejected.
+-   [x] Incorrect credentials are rejected with a generic user-facing message.
 -   [x] JWT session handling configured.
 -   [x] No adapter models required for the credentials provider with JWT sessions.
 -   [x] Protected application pages implemented.
@@ -392,7 +352,7 @@ document the approved development-only approach.
 -   [x] Logout works.
 -   [x] Server obtains identity from the trusted session.
 -   [x] Auth.js secret is configured in the user's `.env`.
--   [ ] Authentication behavior fully tested.
+-   [ ] Automated authentication tests and all negative paths are not yet complete.
 
 ### Phase 4 evidence and notes
 
@@ -401,10 +361,11 @@ document the approved development-only approach.
 -   Files modified: `app/page.js` now protects the dashboard; the former client page is `components/TaskDashboard.js`; `README.md` documents the Auth.js secret.
 -   Database migration changes: None; the existing `User.passwordHash` column supports credentials and JWT sessions do not require an Auth.js database adapter.
 -   Tests performed: `npm run db:validate`, `npm run db:generate`, `npm run lint`, `npm audit`, and `npm run build` passed; `curl.exe` returned 307 for the protected root page and 200 for `/login` and `/register`.
--   Blockers/known issues: Registration, correct-credential login, logout, and same-account session persistence were confirmed by the user. Incorrect-credential handling and full authentication tests remain unverified.
+-   Blockers/known issues: Registration, login, logout, protected routes, and session persistence have been confirmed. Automated authentication tests and production verification of every negative path remain follow-up work.
 
-**Phase 4 acceptance:** Registration, login, logout, session handling,
-and protected access must be verified.
+**Phase 4 acceptance:** Core behavior is implemented and manually
+verified; keep the phase partially complete until automated
+authentication tests and remaining negative paths are covered.
 
 ------------------------------------------------------------------------
 
@@ -461,7 +422,7 @@ requirements.
 ### Checklist
 
 -   [ ] UI reviewed against `blueprint.md`.
--   [ ] Desktop layout tested.
+-   [x] Desktop layout tested.
 -   [ ] Tablet layout tested.
 -   [x] Mobile layout tested.
 -   [ ] Form labels are clear.
@@ -478,23 +439,23 @@ requirements.
 -   [x] Success feedback tested.
 -   [x] Error feedback tested.
 -   [ ] Unused code/dependencies reviewed safely.
--   [ ] No secrets are committed.
+-   [x] No secrets are committed; `.env` remains ignored and production credentials were rotated.
 -   [x] Main user journeys manually tested.
 -   [x] Lint command run.
 -   [x] Production build run.
--   [ ] Remaining limitations documented.
+-   [x] Remaining limitations documented.
 
 ### Phase 6 evidence and notes
 
--   Devices/viewports tested: User confirmed the mobile layout; browser checks were run at desktop width. Tablet layout remains unverified.
+-   Devices/viewports tested: Desktop browser checks and user-confirmed mobile layout. Tablet layout remains unverified.
 -   Accessibility checks: User confirmed mobile layout, keyboard navigation, and visible focus behavior work.
--   Security checks:
--   Commands/results: `npm run lint` and `npm run build` passed. Browser checks confirmed empty/loading states, retry after a simulated server error, safe save-error feedback with form values retained, past/future/unset due-date display, and successful task creation. Next.js emitted a non-fatal warning about a parent `package-lock.json`.
--   Remaining issues: Tablet layout, full desktop review, color contrast, and broader accessibility checks remain unverified. The temporary QA account and tasks used for these tests were removed.
+-   Security checks: Task ownership and authenticated API access were verified; production/local secrets are not committed. Supabase database credentials were rotated after exposure.
+-   Commands/results: `npm test` (3 passed), `npm run lint`, and `npm run build` passed. Browser checks covered empty/loading/error states, retry behavior, due-date display, and task workflows. Next.js emitted a non-fatal warning about a parent `package-lock.json`.
+-   Remaining issues: Tablet layout, color contrast, status/priority communication, and broader automated accessibility/authentication checks remain unverified. Temporary QA accounts and tasks were removed.
 
-**Phase 6 acceptance:** Core user journeys, responsive behavior,
-security checks, and quality checks must be verified. Any uncompleted
-checks must be listed.
+**Phase 6 acceptance:** Partially met. Core journeys and several
+responsive/security checks are verified; the remaining checks above are
+non-blocking but still open.
 
 ------------------------------------------------------------------------
 
@@ -502,42 +463,44 @@ checks must be listed.
 
 **Goal:** Deploy the application and verify the production environment.
 
-**Status:** In progress
+**Status:** Partially complete
 
 ### Checklist
 
 -   [x] Hosting provider selected with user approval: Vercel.
--   [ ] Production PostgreSQL database provisioned.
--   [ ] Production environment variables configured.
--   [ ] Auth.js secret configured securely.
--   [ ] Production database URL configured securely.
--   [ ] Production migrations applied safely.
--   [ ] Deployment completed.
--   [ ] Production application URL recorded.
--   [ ] Authentication callback URLs configured.
--   [ ] Registration tested in production.
--   [ ] Login tested in production.
+-   [x] Production PostgreSQL database provisioned.
+-   [x] Production environment variables configured.
+-   [x] Auth.js secret configured securely.
+-   [x] Production database URL configured securely.
+-   [x] Production migration applied and live database operations verified.
+-   [x] Deployment completed.
+-   [x] Production application URL recorded.
+-   [x] Auth.js production sign-in verified; Credentials provider does not require an external OAuth callback URL.
+-   [x] Registration tested in production.
+-   [x] Login tested in production.
 -   [ ] Logout tested in production.
--   [ ] Task create/view/edit/delete tested in production.
+-   [x] Task create/view/edit/delete tested in production (user confirmed the live app works).
 -   [ ] Search and filters tested in production.
 -   [ ] User data isolation tested in production.
--   [ ] Secrets are not exposed in client bundles or repository.
--   [ ] Deployment instructions documented.
+-   [x] Production secrets are not committed; `.env` is ignored and credentials were rotated.
+-   [x] Deployment and local setup instructions documented.
 -   [ ] Rollback considerations documented.
+-   [ ] Production monitoring and alerting configured.
 
 ### Phase 7 evidence and notes
 
--   Hosting provider: Vercel selected; no project is linked yet and Vercel CLI is not installed/authenticated.
--   Repository setup: Commit `701c3b5` was pushed to `origin/main`; `.env` was excluded. Set Vercel's project root directory to `taskmanage`.
--   Environment setup: `DATABASE_URL` and `AUTH_SECRET` must be entered directly in Vercel's environment settings. Do not upload `.env` or share secret values in chat.
--   Production URL:
--   Database provider:
--   Deployment date:
--   Tests performed:
--   Known issues: Deployment is waiting for a Vercel project to be imported from GitHub and for `DATABASE_URL` and `AUTH_SECRET` to be configured in Vercel's environment settings.
+-   Hosting provider: Vercel; project root directory is `taskmanage`.
+-   Repository setup: Production code is on `origin/main`; `.env` is excluded from Git.
+-   Environment setup: Production `DATABASE_URL` and `AUTH_SECRET` are configured in Vercel. No values are recorded here.
+-   Production URL: `https://task-manage-q28r-git-main-madhulekaselshini.vercel.app/`
+-   Database provider: Supabase PostgreSQL via Session Pooler.
+-   Deployment date: 2026-12-02.
+-   Tests performed: User confirmed the deployed application and main task workflows work. Local `npm test`, `npm run lint`, and `npm run build` passed.
+-   Known issues: No deployment blocker remains. Production logout/search/filter/isolation checks, monitoring, alerting, and rollback notes remain follow-up items.
 
-**Phase 7 acceptance:** The deployed application, database,
-authentication, and main user journeys must all be verified.
+**Phase 7 acceptance:** The application is deployed and its database,
+authentication, and primary task flows are working. Release hardening
+is still partially complete; see the remaining checklist items.
 
 ------------------------------------------------------------------------
 
@@ -546,33 +509,23 @@ authentication, and main user journeys must all be verified.
 Maintain this table as a quick view of the application's actual
 functionality.
 
-  Feature                        Status         Evidence / notes
-  ------------------------------ -------------- ------------------
-  Next.js project setup          Complete       Next.js 16 App Router, JavaScript, and Tailwind are configured.
-  Dashboard UI                   Complete       Statistics and cards; in-page navigation filters all statuses.
-  Sidebar navigation             Complete       Responsive sidebar with active state and dashboard/task views.
-  Add task                       Complete       In-memory form supports title, description, status, priority, and due date.
-  View task                      Complete       Cards show task details and readable due dates.
-  Edit task                      Complete       Full form edits by ID with Save and Cancel.
-  Delete task                    Complete       Confirmation before deleting the selected task by ID.
-  Change task status             Complete       Form updates status; dashboard counts respond.
-  Manage task priority           Complete       Form updates priority; priority filter works.
-  Set due date                   Complete       Optional due date on create/edit with overdue indication.
-  Search tasks                   Complete       Title and description search work.
-  Filter by status               Complete       Sidebar status views work.
-  Filter by priority             Complete       Priority filter combines with search/status.
-  Dynamic dashboard statistics   Complete       Total, Pending, In Progress, and Completed derive from state.
-  PostgreSQL connection          In progress    Supabase selected; Session pooler `DATABASE_URL` template exists; project/connection unavailable.
-  Prisma schema and migrations   In progress    Schema validates; Client and offline migration generated; migration not applied.
-  Backend task operations        Not started    No route handlers or server actions exist.
-  Registration                   Not started    No registration page or backend exists.
-  Login                          Not started    No login page or auth provider exists.
-  Logout                         Not started    No logout behavior exists.
-  Protected routes               Not started    No authentication middleware or layouts exist.
-  User-specific task access      Not started    User/Task relation exists; authenticated ownership enforcement is not implemented.
-  Persistent task storage        Not started    Frontend state resets on refresh; Phase 5 connects task UI to the database.
-  Responsive UI                  Complete       Responsive breakpoints and mobile browser check.
-  Production deployment          Not assessed   
+  | Feature | Status | Evidence / notes |
+  |---|---|---|
+  | Next.js project setup | Complete | Next.js App Router, JavaScript, and Tailwind are configured. |
+  | Dashboard and navigation | Complete | Dashboard statistics, task views, and responsive sidebar are implemented. |
+  | Add/view/edit/delete tasks | Complete | Tasks are database-backed and scoped to the signed-in user. |
+  | Status, priority, and due dates | Complete | Changes persist; overdue dates are displayed. |
+  | Search and filters | Complete | Title/description search and status/priority filters work on the user's tasks. |
+  | Dashboard statistics | Complete | Counts are derived from the signed-in user's tasks. |
+  | PostgreSQL connection | Complete | Supabase PostgreSQL Session Pooler is used in production. |
+  | Prisma schema and migrations | Complete | Schema is deployed and live database operations work. |
+  | Backend task operations | Complete | Authenticated API routes validate input and enforce ownership. |
+  | Registration and login | Complete | Auth.js credentials flow is live and user-confirmed. |
+  | Logout and protected access | Complete | Logout and authenticated access are implemented; remaining test gaps are listed in Phase 4. |
+  | User-specific task access | Complete | Cross-user API isolation was verified in integration checks. |
+  | Persistent task storage | Complete | User confirmed tasks persist after refresh and sign-out/sign-in. |
+  | Responsive UI | Partially complete | Desktop and mobile were checked; tablet layout remains unverified. |
+  | Production deployment | Complete | Live Vercel deployment and main app flows were confirmed by the user. |
 
 Use only these status values: Not assessed / Not started / In progress /
 Partially complete / Blocked / Complete.
@@ -584,34 +537,11 @@ Partially complete / Blocked / Complete.
 Add a new entry after each meaningful implementation or testing session.
 Do not delete previous entries; append new ones.
 
-  -----------------------------------------------------------------------------
-  Date         Phase       Work        Verification   Result      Agent /
-                           performed   performed                  contributor
-  ------------ ----------- ----------- -------------- ----------- -------------
-  YYYY-MM-DD   Phase 0     Initial     Repository     Not         ---
-                           progress    audit pending  assessed    
-                           file                                   
-                           created                                
-
-  -----------------------------------------------------------------------------
-
-  2026-11-30   Phase 1     Completed   Browser,       Complete    Copilot
-                           in-memory   lint, and
-                           frontend    production
-                           management  build
-
-  2026-11-30   Phase 2     Prisma and  Schema         In progress Copilot
-                           PostgreSQL  validation,
-                           foundation  Client
-                                       generation,
-                                       offline
-                                       migration,
-                                       lint/build/
-                                       audit; live
-                                       database
-                                       pending
-
-  ---------------------------------------------------------------------------
+  | Date | Phase | Work performed | Verification | Result | Contributor |
+  |---|---|---|---|---|---|
+  | 2026-11-30 | Phase 1 | Completed frontend task management | Browser checks, lint, production build | Complete | Copilot |
+  | 2026-11-30 | Phase 2 | Prisma/PostgreSQL foundation | Schema validation, client generation, offline migration, lint/build/audit | In progress at that time | Copilot |
+  | 2026-12-02 | Phases 2-7 | Connected Supabase, deployed to Vercel, resolved production database credentials, and verified the live app with the user | `npm test` (3 passed), `npm run lint`, `npm run build`; live app and task workflows user-confirmed | Core release complete; Phase 6/7 follow-up checks remain | Copilot |
 
 For command-line checks, record the exact command and whether it passed.
 
@@ -631,15 +561,10 @@ Do not record a test as passed if it was not actually executed.
 
 Track unresolved work here.
 
-  -------------------------------------------------------------------------------
-  ID          Phase      Issue /    Priority   Owner      Status     Resolution
-                         blocker                                     notes
-  ----------- ---------- ---------- ---------- ---------- ---------- ------------
-  ISSUE-001   ---        None       ---        ---        ---        ---
-                         recorded                                    
-                         yet                                         
-
-  -------------------------------------------------------------------------------
+  | ID | Phase | Issue / blocker | Priority | Owner | Status | Resolution notes |
+  |---|---|---|---|---|---|---|
+  | ISSUE-001 | Phase 6 | Tablet layout, contrast, and broader accessibility checks remain unverified. | Low | Copilot | Open | Non-blocking; desktop/mobile checks and core user flows are complete. |
+  | ISSUE-002 | Phase 7 | Production monitoring, alerting, and rollback notes remain to be set up/documented. | Low | Copilot | Open | Non-blocking; the live app is deployed and working. |
 
 Priority values: Low / Medium / High / Critical\
 Issue status values: Open / In progress / Blocked / Resolved
@@ -658,6 +583,11 @@ silently change the fixed stack or product scope.
                     created           implementation    
                                       progress phase by 
                                       phase             
+  2026-12-02        Production host   User selected     User
+                    is Vercel; data   Vercel; Supabase
+                    remains in        PostgreSQL and
+                    Supabase          Auth.js remain
+                                      the chosen stack
 
   -----------------------------------------------------------------------
 
@@ -708,15 +638,23 @@ Before starting work, the next agent must:
 
 Update this section at the end of each agent session.
 
-**Last completed phase:** Not assessed\
-**Current phase:** Phase 0 -- Repository Audit\
-**Next recommended action:** Inspect the repository and complete Phase
-0.\
-**Most recent work completed:** Progress tracker initialized.\
-**Outstanding blockers:** Not assessed.\
-**Next agent instruction:** Read all three project documents, inspect
-the actual repository, reconcile this tracker with the code, and report
-the verified project status before implementing anything.
+**Last completed phases:** Phases 0-3 and 5.\
+**Current work:** Phase 6 quality/accessibility follow-up and Phase 7
+release hardening.\
+**Next recommended action:** Complete the unchecked Phase 6/7 checks
+only if requested; the live app is already deployed and working.\
+**Most recent work completed:** Supabase-backed TaskManage deployed on
+Vercel; user confirmed the live app works. Production database
+credentials were rotated after exposure and updated without recording
+their values.\
+**Latest application commit:** `4fd30a8` on `main`; this document update
+is uncommitted.\
+**Outstanding blockers:** None blocking normal use. Tablet/accessibility
+checks, production logout/search/isolation checks, monitoring, and
+rollback notes remain.\
+**Next agent instruction:** Treat this file as the current status
+record. Do not treat the Nov 30 audit snapshot as current; verify any
+remaining item before marking it complete.
 
 ------------------------------------------------------------------------
 

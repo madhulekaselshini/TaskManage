@@ -1,10 +1,12 @@
 # TaskManage Project Audit and Roadmap
 
-**Audit date:** 2026-11-30  
-**Project status:** Partially complete  
-**Current phase:** Phase 2 - PostgreSQL and Prisma Setup
+**Original audit date:** 2026-11-30
+**Last updated:** 2026-12-02
+**Project status:** Core application deployed and working; release-hardening checks remain
+**Current phase:** Phase 6 - Quality and release hardening
 
-**Phase 1 status:** Complete (2026-11-30)
+**Phases 0-3 and 5 status:** Complete
+**Phases 4 and 7 status:** Core functionality complete; some verification items remain
 
 ## Project Idea
 
@@ -33,6 +35,16 @@ The repository contains:
 - `taskmanage/components/TaskCard.js`
 - `taskmanage/components/TaskForm.js`
 - `taskmanage/components/TaskList.js`
+- `taskmanage/components/TaskDashboard.js`
+- `taskmanage/components/LoginForm.js`
+- `taskmanage/components/RegisterForm.js`
+- `taskmanage/components/PasswordInput.js`
+- `taskmanage/app/api/auth/[...nextauth]/route.js`
+- `taskmanage/app/api/tasks/route.js`
+- `taskmanage/app/api/tasks/[id]/route.js`
+- `taskmanage/lib/auth-actions.js`
+- `taskmanage/lib/task-validation.js`
+- `taskmanage/lib/task-validation.test.js`
 - `taskmanage/lib/prisma.js`
 - `taskmanage/prisma.config.js`
 - `taskmanage/prisma/schema.prisma`
@@ -45,13 +57,13 @@ The repository contains:
 - `project-docs/progress.md`
 - `project-docs/project-audit-roadmap.md`
 
-Supabase is the selected PostgreSQL host. Its project connection URI has not yet been configured, so the migration has not been applied.
+Supabase hosts the live PostgreSQL database through the Session Pooler. The project is deployed on Vercel with `taskmanage` as its root directory. Environment-variable values are intentionally not recorded here.
 
 ## Verified Results
 
 ### Application startup
 
-`npm run dev` was attempted. An existing Next.js development server was already running on port 3000 and returned HTTP 200.
+The local application was verified during development. The production Vercel deployment is Ready, and the user confirmed that the live application works.
 
 ### Lint
 
@@ -59,7 +71,15 @@ Supabase is the selected PostgreSQL host. Its project connection URI has not yet
 
 ### Production build
 
-`npm run build` passed and generated the static `/` route.
+`npm run build` passed; the build command generates Prisma Client before running Next.js.
+
+### Tests
+
+`npm test` passed (3 tests); `npm run lint` passed.
+
+### Production
+
+Supabase PostgreSQL, production environment variables, authentication, and the deployed task workflows were verified by the user. Database credentials were rotated after exposure; no values are recorded in this document.
 
 ### Environment
 
@@ -77,7 +97,7 @@ Supabase is the selected PostgreSQL host. Its project connection URI has not yet
 | Next.js project setup | Complete | App Router, JavaScript, and Tailwind are configured |
 | Dashboard UI | Complete | Dynamic task statistics and task cards |
 | Sidebar navigation | Complete | Responsive in-page dashboard and status views with active state |
-| Add task | Complete | In-memory form supports title, description, status, priority, and due date |
+| Add task | Complete | Authenticated task creation is persisted in PostgreSQL |
 | View task | Complete | Cards display task details and readable due dates |
 | Edit task | Complete | Full edit form with Save/Cancel and stable ID updates |
 | Delete task | Complete | Confirmation before deleting the selected task by ID |
@@ -88,23 +108,24 @@ Supabase is the selected PostgreSQL host. Its project connection URI has not yet
 | Filter by status | Complete | Sidebar status views work |
 | Filter by priority | Complete | Priority filter combines with search/status |
 | Dynamic dashboard statistics | Complete | Total, Pending, In Progress, and Completed derive from state |
-| PostgreSQL connection | In progress | Supabase selected; Session pooler template exists; project connection is not configured |
-| Prisma schema and migrations | In progress | Schema validates; client and offline migration generated; migration not applied |
-| Backend task operations | Not started | No route handlers or server actions exist |
-| Registration | Not started | No registration page or backend exists |
-| Login | Not started | No login page or auth provider exists |
-| Logout | Not started | No logout behavior exists |
-| Protected routes | Not started | No authentication middleware or layouts exist |
-| User-specific task access | Not started | User/Task relation exists; authentication and ownership enforcement are not implemented |
+| PostgreSQL connection | Complete | Live Supabase Session Pooler connection verified |
+| Prisma schema and migrations | Complete | Schema is deployed; database-backed operations work |
+| Backend task operations | Complete | Authenticated API routes implement CRUD and validation |
+| Registration | Complete | Auth.js credentials registration with bcrypt password hashes |
+| Login | Complete | Auth.js credentials login works on the production deployment |
+| Logout | Complete | Logout behavior is implemented; production-specific logout test remains open |
+| Protected routes | Complete | Dashboard and task APIs require an authenticated session |
+| User-specific task access | Complete | Ownership isolation was verified in integration checks |
+| Persistent task storage | Complete | User confirmed tasks persist across refresh and sign-out/sign-in |
+| Production deployment | Complete | Vercel production deployment is live and user-confirmed |
 
 ## Remaining Findings and Risks
 
-- Task state exists only in React memory and resets on refresh.
-- Dashboard and task status navigation use in-page state rather than separate URL routes.
-- Backend operations and authentication have not been implemented.
-- A Supabase project connection is needed to apply the generated migration and verify queries.
-- No automated tests are present.
-- Phase 1 sample tasks and newly created tasks are temporary and are not persisted.
+- Tablet layout, color contrast, and broader accessibility checks remain unverified.
+- Automated authentication tests and some negative-path tests remain open; the automated suite currently has three task-validation tests.
+- Production logout, search/filter, and user-isolation checks have not been separately recorded.
+- Production monitoring, alerting, and rollback guidance are not yet configured/documented.
+- The project is usable; these are non-blocking follow-up items.
 
 ## Complete Project Todo List
 
@@ -129,11 +150,11 @@ Supabase is the selected PostgreSQL host. Its project connection URI has not yet
 - [x] Add in-page navigation for dashboard and task status views
 - [x] Verify console output, lint, build, and manual CRUD behavior
 
-**Phase 1 verification:** `npm run lint` and `npm run build` passed. Browser checks covered create, edit, cancel, confirmed delete, validation, status/priority updates and derived counts, combined search and priority filtering, empty state, and mobile layout. Tasks remain in memory and reset on refresh as intended for this phase.
+**Phase 1 verification:** `npm run lint` and `npm run build` passed. Browser checks covered create, edit, cancel, confirmed delete, validation, status/priority updates and derived counts, combined search and priority filtering, empty state, and mobile layout. Task state was in memory during Phase 1; Phase 5 later replaced it with persistent database-backed storage.
 
 ### Phase 2 - Supabase PostgreSQL and Prisma setup
 
-- [ ] Create Supabase project and configure Session pooler URL
+- [x] Create Supabase project and configure Session pooler URL
 - [x] Install Prisma and Prisma Client
 - [x] Create `.env.example`
 - [x] Add a shared database utility
@@ -141,80 +162,84 @@ Supabase is the selected PostgreSQL host. Its project connection URI has not yet
 - [x] Add task status and priority enums
 - [x] Configure cascade deletion and indexes
 - [x] Generate initial migration SQL offline
-- [ ] Apply migration to Supabase PostgreSQL
-- [ ] Add safe seed data if needed
+- [x] Apply migration to Supabase PostgreSQL
+- [x] Seed data is not required; users create their own accounts and tasks.
 - [x] Verify Prisma client import
-- [ ] Verify database queries against a live database
+- [x] Verify database queries against a live database
 
-**Phase 2 status:** In progress. Prisma schema validation, Client generation, lint, build, and dependency audit pass. A Supabase project and Session pooler URL are still needed; setup instructions are in `taskmanage/README.md`.
+**Phase 2 status:** Complete. Supabase PostgreSQL is connected, the migration is applied, and live database operations work.
 
 ### Phase 3 - Backend task operations
 
-- [ ] Implement server-side task creation
-- [ ] Implement authenticated task retrieval
-- [ ] Implement single-task retrieval
-- [ ] Implement task updates
-- [ ] Implement task deletion
-- [ ] Validate all server requests
-- [ ] Implement server-side search and filtering
-- [ ] Return safe HTTP errors
-- [ ] Prevent cross-user operations
-- [ ] Remove public development-only task access
+- [x] Implement server-side task creation
+- [x] Implement authenticated task retrieval
+- [x] Implement single-task retrieval
+- [x] Implement task updates
+- [x] Implement task deletion
+- [x] Validate all server requests
+- [x] Implement search and filtering for the authenticated user's tasks (client-side after user-scoped retrieval)
+- [x] Return safe HTTP errors
+- [x] Prevent cross-user operations
+- [x] Remove public development-only task access
 
 ### Phase 4 - Authentication
 
-- [ ] Install and configure Auth.js
-- [ ] Create registration page
-- [ ] Create login page
-- [ ] Implement password hashing
-- [ ] Add logout
-- [ ] Protect application routes
-- [ ] Require authenticated sessions for task operations
-- [ ] Add an account page
-- [ ] Test unauthorized access
-- [ ] Test session persistence
+- [x] Install and configure Auth.js
+- [x] Create registration page
+- [x] Create login page
+- [x] Implement password hashing
+- [x] Add logout
+- [x] Protect application routes
+- [x] Require authenticated sessions for task operations
+- [ ] Add a separate account/profile page (not part of the current live flow)
+- [x] Test unauthorized access
+- [x] Test session persistence
 
 ### Phase 5 - Connect frontend to persistent user data
 
-- [ ] Replace React task state with database-backed data
-- [ ] Connect task creation
-- [ ] Connect task editing
-- [ ] Connect task deletion
-- [ ] Persist status and priority changes
-- [ ] Persist due dates
-- [ ] Connect search and filters
-- [ ] Preserve tasks after refresh
-- [ ] Add loading, error, and duplicate-submit states
-- [ ] Verify dashboard counts against database records
-- [ ] Test multi-user task isolation
+- [x] Replace React task state with database-backed data
+- [x] Connect task creation
+- [x] Connect task editing
+- [x] Connect task deletion
+- [x] Persist status and priority changes
+- [x] Persist due dates
+- [x] Connect search and filters
+- [x] Preserve tasks after refresh
+- [x] Add loading, error, and duplicate-submit states
+- [x] Verify dashboard counts against database records
+- [x] Test multi-user task isolation
 
 ### Phase 6 - Quality, accessibility, security, and responsive verification
 
 - [ ] Add automated CRUD tests
-- [ ] Add authentication tests
-- [ ] Add ownership and authorization tests
-- [ ] Test invalid input and server errors
-- [ ] Add keyboard navigation
-- [ ] Add form labels and accessibility feedback
-- [ ] Test small, medium, and large screens
-- [ ] Check browser console and key warnings
-- [ ] Run lint and production build
-- [ ] Review security and environment variables
+- [ ] Add automated authentication tests
+- [x] Verify ownership and authorization in integration checks
+- [x] Test invalid input and simulated server errors
+- [x] Check keyboard navigation and visible focus
+- [ ] Complete form/accessibility audit
+- [x] Verify desktop and mobile layouts
+- [ ] Verify tablet layout
+- [x] Check browser console and key warnings
+- [x] Run lint and production build
+- [x] Review security and environment variables
 
 ### Phase 7 - Deployment and release
 
-- [ ] Configure production environment variables
-- [ ] Deploy PostgreSQL
-- [ ] Run migrations in production
-- [ ] Deploy the Next.js application
-- [ ] Configure authentication URLs
-- [ ] Verify registration, login, and task operations
+- [x] Configure production environment variables
+- [x] Deploy PostgreSQL
+- [x] Run migrations in production
+- [x] Deploy the Next.js application
+- [x] Verify Auth.js on the deployed host (credentials flow; no external OAuth callback required)
+- [x] Verify registration, login, and task operations in production
 - [ ] Configure monitoring and error logging
-- [ ] Document deployment and local setup
+- [x] Document deployment and local setup
+- [ ] Document rollback considerations
+
+**Phase 7 status:** Core production deployment and main app flows are verified. Monitoring, error alerting, rollback guidance, and a few production-specific test cases remain.
 
 ## Recommended Next Feature
 
-Continue Phase 2 by creating a Supabase project, configuring its Session pooler URI in the ignored `.env`, and applying the generated migration.
+Continue Phase 6/7 by completing the unchecked accessibility and production hardening items. The application is already live; no database or deployment setup is currently blocking use.
 
 Phase 1 delivered the edit form with:
 
@@ -232,5 +257,5 @@ Phase 1 delivered the edit form with:
 
 Update these documents as work progresses:
 
-- `project-docs/project-audit-roadmap.md` for the historical audit and overall roadmap
-- `project-docs/progress.md` for detailed phase checklists and verified evidence
+- `project-docs/progress.md` is the detailed source of truth for phase status and verification evidence.
+- `project-docs/project-audit-roadmap.md` is the high-level audit and roadmap; keep its status aligned with `progress.md`.
