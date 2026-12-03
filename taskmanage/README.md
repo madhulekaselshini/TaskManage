@@ -40,7 +40,7 @@ The project also provides the standard Next.js `build`, `start`, and `lint` scri
 
 ## Browser push reminders
 
-Users can enable browser push notifications from the dashboard. At 9:00 a.m. India Standard Time (IST) each day, the scheduled Vercel function notifies subscribed browsers about unfinished tasks due the next day. Email, a custom sending domain, and Resend are not required.
+Users can enable browser push notifications from the dashboard. The scheduled Vercel function targets 9:00 a.m. India Standard Time (IST) each day and notifies subscribed browsers about unfinished tasks due the next day. On Vercel Hobby, the actual run may be delayed within the scheduled hour. If a user creates or changes an unfinished task to be due tomorrow during or after the reminder window, the app sends that reminder immediately instead. Email, a custom sending domain, and Resend are not required.
 
 To enable reminders in production:
 
@@ -68,7 +68,7 @@ To enable reminders in production:
    ```
 
    Run this from the `taskmanage` directory with `DATABASE_URL` set to the production Supabase Session Pooler URI. Keep the URI and all reminder secrets private.
-4. Deploy the application to Vercel. The checked-in `vercel.json` schedules the protected reminder endpoint daily at 03:30 UTC (9:00 a.m. IST).
+4. Deploy the application to Vercel. The checked-in `vercel.json` schedules the protected reminder endpoint daily at 03:30 UTC (targeting 9:00 a.m. IST).
 5. Redeploy after setting environment variables. Sign in, turn on **Browser notifications** on the dashboard, and allow notification permission when prompted. Create or edit an unfinished task with a due date.
 
 Notifications require a supported browser and user permission. On iPhone or iPad, users must add the website to their Home Screen before enabling push notifications. The app uses its service worker to display notifications while the site is closed. `NEXT_PUBLIC_VAPID_PUBLIC_KEY` must be available when Next.js builds the app.

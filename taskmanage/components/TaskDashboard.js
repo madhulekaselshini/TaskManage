@@ -61,6 +61,7 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [reminderNotice, setReminderNotice] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [pushRemindersEnabled, setPushRemindersEnabled] = useState(false);
   const [isLoadingNotifications, setIsLoadingNotifications] = useState(true);
@@ -155,6 +156,7 @@ export default function Home() {
 
   async function addTask(taskDetails) {
     setActionError("");
+    setReminderNotice("");
     setIsBusy(true);
 
     try {
@@ -163,9 +165,11 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(taskDetails),
       });
-      const { task } = await readTaskResponse(response);
+      const data = await readTaskResponse(response);
+      const { task } = data;
       setTasks((currentTasks) => [task, ...currentTasks]);
       setFormVersion((currentVersion) => currentVersion + 1);
+      setReminderNotice(data.reminderWarning || "");
       return true;
     } catch (error) {
       setActionError(getErrorMessage(error));
@@ -177,6 +181,7 @@ export default function Home() {
 
   async function updateTask(id, changes) {
     setActionError("");
+    setReminderNotice("");
     setIsBusy(true);
 
     try {
@@ -185,12 +190,14 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(changes),
       });
-      const { task } = await readTaskResponse(response);
+      const data = await readTaskResponse(response);
+      const { task } = data;
       setTasks((currentTasks) =>
         currentTasks.map((currentTask) =>
           currentTask.id === task.id ? task : currentTask,
         ),
       );
+      setReminderNotice(data.reminderWarning || "");
       return true;
     } catch (error) {
       setActionError(getErrorMessage(error));
@@ -336,6 +343,11 @@ export default function Home() {
               {actionError}
             </p>
           )}
+          {reminderNotice && (
+            <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              {reminderNotice}
+            </p>
+          )}
 
           {activeView === "dashboard" ? (
             <>
@@ -356,8 +368,10 @@ export default function Home() {
                       Browser notifications
                     </h2>
                     <p className="mt-1 text-sm text-slate-600">
-                      Get a notification at 9:00 a.m. IST, one day before an unfinished
-                      task is due. Allow notifications when your browser asks.
+                      Get a notification around 9:00 a.m. IST, one day before an unfinished
+                      task is due. If you add a task due tomorrow during or after the
+                      daily check window, you’ll get its reminder immediately. Allow
+                      notifications when your browser asks.
                     </p>
                   </div>
                   <label className="flex shrink-0 items-center gap-3 text-sm font-medium text-slate-700">

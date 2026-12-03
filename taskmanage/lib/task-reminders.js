@@ -15,6 +15,22 @@ export function getReminderDueDate(now = new Date()) {
   return tomorrow.toISOString().slice(0, 10);
 }
 
+export function shouldSendImmediateReminder(dueDate, now = new Date()) {
+  const timeParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: reminderTimeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const hour = Number(timeParts.find(({ type }) => type === "hour")?.value);
+  const minute = Number(timeParts.find(({ type }) => type === "minute")?.value);
+
+  return (
+    dueDate?.toISOString().slice(0, 10) === getReminderDueDate(now) &&
+    hour * 60 + minute >= 8 * 60 + 30
+  );
+}
+
 export function buildReminderNotification({ title, dueDate }) {
   const formattedDate = new Date(`${dueDate}T00:00:00.000Z`).toLocaleDateString(
     "en-IN",

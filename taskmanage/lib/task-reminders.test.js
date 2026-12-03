@@ -4,11 +4,24 @@ import {
   buildReminderNotification,
   getReminderDueDate,
   isValidPushSubscription,
+  shouldSendImmediateReminder,
 } from "./task-reminders.js";
 
 test("gets tomorrow using India calendar date across UTC midnight", () => {
   assert.equal(getReminderDueDate(new Date("2026-12-02T18:45:00.000Z")), "2026-12-04");
   assert.equal(getReminderDueDate(new Date("2026-12-02T03:30:00.000Z")), "2026-12-03");
+});
+
+test("sends a late-created task reminder during or after the scheduled hour", () => {
+  const dueTomorrow = new Date("2026-12-04T00:00:00.000Z");
+  assert.equal(
+    shouldSendImmediateReminder(dueTomorrow, new Date("2026-12-03T02:59:00.000Z")),
+    false,
+  );
+  assert.equal(
+    shouldSendImmediateReminder(dueTomorrow, new Date("2026-12-03T03:00:00.000Z")),
+    true,
+  );
 });
 
 test("formats a browser push reminder", () => {

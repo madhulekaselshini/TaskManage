@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { sendImmediateTaskReminder } from "@/lib/push-reminders";
 import { getTaskUserId, readJsonBody, toTaskResponse } from "@/lib/task-api";
 import { validateTaskInput } from "@/lib/task-validation";
 
@@ -48,11 +49,29 @@ export async function PATCH(request, { params }) {
     return Response.json({ error: validation.error }, { status: 400 });
   }
 
+  const existingTask = await prisma.task.findFirst({
+    where: { id, userId },
+    select: { dueDate: true, status: true },
+  });
+  if (!existingTask) {
+    return Response.json({ error: "Task not found." }, { status: 404 });
+  }
+
+  const dueDateChanged =
+    Object.hasOwn(validation.data, "dueDate") &&
+    existingTask.dueDate?.toISOString().slice(0, 10) !==
+      validation.data.dueDate?.toISOString().slice(0, 10);
+  const taskReopened =
+    existingTask.status === "COMPLETED" &&
+    Object.hasOwn(validation.data, "status") &&
+    validation.data.status !== "COMPLETED";
+  const shouldResetReminder = dueDateChanged || taskReopened;
+
   const result = await prisma.task.updateMany({
     where: { id, userId },
     data: {
       ...validation.data,
-      ...(Object.hasOwn(validation.data, "dueDate") ? { reminderSentFor: null } : {}),
+      ...(shouldResetReminder ? { reminderSentFor: null } : {}),
     },
   });
 
@@ -69,7 +88,23 @@ export async function PATCH(request, { params }) {
     return Response.json({ error: "Task not found." }, { status: 404 });
   }
 
-  return Response.json({ task: toTaskResponse(task) });
+  let reminderWarning = null;
+  if (shouldResetReminder) {
+    try {
+      reminderWarning = await sendImmediateTaskReminder({ ...task, userId });
+    } catch (error) {
+      console.error("Task updated, but its immediate reminder failed.", {
+        taskId: task.id,
+        error: error instanceof Error ? error.message : "Unknown push delivery error.",
+      });
+      reminderWarning = "Task saved, but its reminder notification could not be delivered.";
+    }
+  }
+
+  return Response.json({
+    task: toTaskResponse(task),
+    ...(reminderWarning ? { reminderWarning } : {}),
+  });
 }
 
 export async function DELETE(_request, { params }) {

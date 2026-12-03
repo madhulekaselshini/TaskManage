@@ -1,6 +1,6 @@
-import { sendNotification, setVapidDetails } from "web-push";
 import { prisma } from "@/lib/prisma";
-import { buildReminderNotification, getReminderDueDate } from "@/lib/task-reminders";
+import { sendTaskPushReminder } from "@/lib/push-reminders";
+import { getReminderDueDate } from "@/lib/task-reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +22,6 @@ export async function GET(request) {
     return Response.json({ error: "Web push is not configured." }, { status: 500 });
   }
 
-  setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-
   const targetDate = getReminderDueDate();
   const dueDate = new Date(`${targetDate}T00:00:00.000Z`);
   const tasks = await prisma.task.findMany({
@@ -38,7 +36,6 @@ export async function GET(request) {
       title: true,
       dueDate: true,
       userId: true,
-      user: { select: { pushSubscriptions: true } },
     },
   });
 
@@ -46,57 +43,24 @@ export async function GET(request) {
   let failed = 0;
 
   for (const task of tasks) {
-    const taskDueDate = task.dueDate.toISOString().slice(0, 10);
-    let taskFailed = false;
-    let delivered = 0;
-    const payload = JSON.stringify(
-      buildReminderNotification({ title: task.title, dueDate: taskDueDate }),
-    );
-
-    for (const subscription of task.user.pushSubscriptions) {
-      try {
-        await sendNotification(
-          {
-            endpoint: subscription.endpoint,
-            keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-          },
-          payload,
-          { TTL: 60 * 60 * 24 },
-        );
-        delivered += 1;
-      } catch (error) {
-        if (error.statusCode === 404 || error.statusCode === 410) {
-          await prisma.pushSubscription.deleteMany({
-            where: { id: subscription.id, userId: task.userId },
-          });
-          continue;
-        }
-
-        taskFailed = true;
-        console.error("TaskManage push reminder failed.", {
-          taskId: task.id,
-          subscriptionId: subscription.id,
-          statusCode: error.statusCode,
-        });
+    try {
+      const result = await sendTaskPushReminder(task);
+      if (result.delivered > 0) {
+        sent += 1;
       }
-    }
-
-    if (taskFailed || delivered === 0) {
+      if (
+        result.failed > 0 ||
+        (result.delivered === 0 && !result.alreadySent)
+      ) {
+        failed += 1;
+      }
+    } catch (error) {
       failed += 1;
-      continue;
+      console.error("TaskManage push reminder failed.", {
+        taskId: task.id,
+        error: error instanceof Error ? error.message : "Unknown push delivery error.",
+      });
     }
-
-    await prisma.task.updateMany({
-      where: {
-        id: task.id,
-        userId: task.userId,
-        dueDate,
-        reminderSentFor: null,
-        status: { in: reminderStatuses },
-      },
-      data: { reminderSentFor: dueDate },
-    });
-    sent += 1;
   }
 
   if (failed > 0) {

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { sendImmediateTaskReminder } from "@/lib/push-reminders";
 import { getTaskUserId, readJsonBody, toTaskResponse } from "@/lib/task-api";
 import { validateTaskInput } from "@/lib/task-validation";
 
@@ -48,5 +49,19 @@ export async function POST(request) {
     select: taskSelection,
   });
 
-  return Response.json({ task: toTaskResponse(task) }, { status: 201 });
+  let reminderWarning = null;
+  try {
+    reminderWarning = await sendImmediateTaskReminder({ ...task, userId });
+  } catch (error) {
+    console.error("Task saved, but its immediate reminder failed.", {
+      taskId: task.id,
+      error: error instanceof Error ? error.message : "Unknown push delivery error.",
+    });
+    reminderWarning = "Task saved, but its reminder notification could not be delivered.";
+  }
+
+  return Response.json(
+    { task: toTaskResponse(task), ...(reminderWarning ? { reminderWarning } : {}) },
+    { status: 201 },
+  );
 }
