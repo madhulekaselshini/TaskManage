@@ -12,7 +12,7 @@ Prerequisites: Node.js and a Supabase project.
 4. Generate a private Auth.js secret and add it as `AUTH_SECRET` in `.env`:
 
    ```powershell
-   node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+   node -p "require('node:crypto').randomBytes(32).toString('hex')"
    ```
 
    Keep the generated value private; do not commit it.
@@ -37,6 +37,41 @@ Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately c
 ## Next.js scripts
 
 The project also provides the standard Next.js `build`, `start`, and `lint` scripts.
+
+## Browser push reminders
+
+Users can enable browser push notifications from the dashboard. At 9:00 a.m. India Standard Time (IST) each day, the scheduled Vercel function notifies subscribed browsers about unfinished tasks due the next day. Email, a custom sending domain, and Resend are not required.
+
+To enable reminders in production:
+
+1. Generate VAPID keys from the `taskmanage` directory:
+
+   ```powershell
+   npx web-push generate-vapid-keys
+   ```
+
+2. In Vercel **Settings → Environment Variables** for Production, add:
+   - `NEXT_PUBLIC_VAPID_PUBLIC_KEY` — the generated public key, available to the browser
+   - `VAPID_PUBLIC_KEY` — the same generated public key, available to the server
+   - `VAPID_PRIVATE_KEY` — the generated private key; keep it secret
+   - `VAPID_SUBJECT` — a contact such as `mailto:your-email@example.com`
+   - `CRON_SECRET` — generate a private value with:
+
+     ```powershell
+     node -p "require('node:crypto').randomBytes(32).toString('hex')"
+     ```
+
+3. Before deploying the reminder code, apply the database migration against the production database:
+
+   ```powershell
+   npm run db:migrate
+   ```
+
+   Run this from the `taskmanage` directory with `DATABASE_URL` set to the production Supabase Session Pooler URI. Keep the URI and all reminder secrets private.
+4. Deploy the application to Vercel. The checked-in `vercel.json` schedules the protected reminder endpoint daily at 03:30 UTC (9:00 a.m. IST).
+5. Redeploy after setting environment variables. Sign in, turn on **Browser notifications** on the dashboard, and allow notification permission when prompted. Create or edit an unfinished task with a due date.
+
+Notifications require a supported browser and user permission. On iPhone or iPad, users must add the website to their Home Screen before enabling push notifications. The app uses its service worker to display notifications while the site is closed. `NEXT_PUBLIC_VAPID_PUBLIC_KEY` must be available when Next.js builds the app.
 
 ---
 

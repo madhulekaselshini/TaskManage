@@ -50,7 +50,10 @@ export async function PATCH(request, { params }) {
 
   const result = await prisma.task.updateMany({
     where: { id, userId },
-    data: validation.data,
+    data: {
+      ...validation.data,
+      ...(Object.hasOwn(validation.data, "dueDate") ? { reminderSentFor: null } : {}),
+    },
   });
 
   if (result.count === 0) {

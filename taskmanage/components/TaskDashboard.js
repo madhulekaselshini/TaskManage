@@ -18,7 +18,7 @@ function getTodayValue() {
   return new Date().toISOString().slice(0, 10);
 }
 
-async function readTaskResponse(response) {
+async function readTaskResponse(response, fallbackError = "The task request failed.") {
   let data;
   try {
     data = await response.json();
@@ -31,14 +31,24 @@ async function readTaskResponse(response) {
   }
 
   if (!response.ok) {
-    throw new Error(data?.error || "The task request failed.");
+    throw new Error(data?.error || fallbackError);
   }
 
   return data;
 }
 
-function getErrorMessage(error) {
-  return error instanceof Error ? error.message : "The task request failed.";
+function getErrorMessage(error, fallback = "The task request failed.") {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function decodeVapidPublicKey(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = `${base64String}${padding}`
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+  const rawData = window.atob(base64);
+
+  return Uint8Array.from(rawData, (character) => character.charCodeAt(0));
 }
 
 export default function Home() {
@@ -52,7 +62,33 @@ export default function Home() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [isBusy, setIsBusy] = useState(false);
+  const [pushRemindersEnabled, setPushRemindersEnabled] = useState(false);
+  const [isLoadingNotifications, setIsLoadingNotifications] = useState(true);
+  const [isSavingNotifications, setIsSavingNotifications] = useState(false);
+  const [notificationError, setNotificationError] = useState("");
   const today = getTodayValue();
+
+  useEffect(() => {
+    async function loadNotificationSubscription() {
+      try {
+        if (!("serviceWorker" in navigator)) {
+          return;
+        }
+
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        setPushRemindersEnabled(Boolean(subscription));
+      } catch (error) {
+        setNotificationError(
+          getErrorMessage(error, "Could not read browser notification settings."),
+        );
+      } finally {
+        setIsLoadingNotifications(false);
+      }
+    }
+
+    loadNotificationSubscription();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -189,6 +225,73 @@ export default function Home() {
     }
   }
 
+  async function updatePushReminders(event) {
+    const enabled = event.target.checked;
+    setNotificationError("");
+    setIsSavingNotifications(true);
+
+    try {
+      if (
+        !("Notification" in window) ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window)
+      ) {
+        throw new Error("This browser does not support push notifications.");
+      }
+
+      if (enabled) {
+        const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+        if (!vapidPublicKey) {
+          throw new Error("Browser notifications are not configured yet.");
+        }
+
+        const permission =
+          Notification.permission === "default"
+            ? await Notification.requestPermission()
+            : Notification.permission;
+        if (permission !== "granted") {
+          throw new Error("Allow notifications in your browser to enable reminders.");
+        }
+
+        const registration = await navigator.serviceWorker.register("/sw.js");
+        const subscription =
+          (await registration.pushManager.getSubscription()) ||
+          (await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: decodeVapidPublicKey(vapidPublicKey),
+          }));
+        const response = await fetch("/api/push-subscriptions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(subscription.toJSON()),
+        });
+        await readTaskResponse(response, "Could not enable browser notifications.");
+        setPushRemindersEnabled(true);
+      } else {
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          const response = await fetch("/api/push-subscriptions", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: subscription.endpoint }),
+          });
+          if (!response.ok) {
+            await readTaskResponse(response, "Could not disable browser notifications.");
+          }
+          await subscription.unsubscribe();
+        }
+        setPushRemindersEnabled(false);
+      }
+    } catch (error) {
+      setNotificationError(
+        getErrorMessage(error, "The browser notification request failed."),
+      );
+    } finally {
+      setIsSavingNotifications(false);
+    }
+  }
+
   function clearFilters() {
     setSearchInput("");
     setPriorityFilter("ALL");
@@ -234,12 +337,54 @@ export default function Home() {
           )}
 
           {activeView === "dashboard" ? (
-            <section aria-label="Task statistics" className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard label="Total tasks" value={taskCounts.total} accent="text-slate-900" />
-              <StatCard label="Pending" value={taskCounts.pending} accent="text-amber-700" />
-              <StatCard label="In progress" value={taskCounts.inProgress} accent="text-blue-700" />
-              <StatCard label="Completed" value={taskCounts.completed} accent="text-emerald-700" />
-            </section>
+            <>
+              <section aria-label="Task statistics" className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard label="Total tasks" value={taskCounts.total} accent="text-slate-900" />
+                <StatCard label="Pending" value={taskCounts.pending} accent="text-amber-700" />
+                <StatCard label="In progress" value={taskCounts.inProgress} accent="text-blue-700" />
+                <StatCard label="Completed" value={taskCounts.completed} accent="text-emerald-700" />
+              </section>
+
+              <section
+                aria-labelledby="push-reminders-heading"
+                className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 id="push-reminders-heading" className="font-semibold text-slate-900">
+                      Browser notifications
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Get a notification at 9:00 a.m. IST, one day before an unfinished
+                      task is due. Allow notifications when your browser asks.
+                    </p>
+                  </div>
+                  <label className="flex shrink-0 items-center gap-3 text-sm font-medium text-slate-700">
+                    <span>{pushRemindersEnabled ? "On" : "Off"}</span>
+                    <input
+                      type="checkbox"
+                      checked={pushRemindersEnabled}
+                      onChange={updatePushReminders}
+                      disabled={isLoadingNotifications || isSavingNotifications}
+                      className="size-5 accent-blue-600"
+                      aria-label="Enable browser notifications"
+                    />
+                  </label>
+                </div>
+                {isLoadingNotifications && (
+                  <p className="mt-2 text-sm text-slate-500">Checking browser notification settings...</p>
+                )}
+                {notificationError && (
+                  <p role="alert" className="mt-3 text-sm text-red-700">
+                    {notificationError}
+                  </p>
+                )}
+                <p className="mt-2 text-xs text-slate-500">
+                  Notifications require a supported browser and permission. On iPhone or
+                  iPad, add TaskManage to your Home Screen first.
+                </p>
+              </section>
+            </>
           ) : (
             <section aria-labelledby="create-task-heading" className="mt-8">
               <h2 id="create-task-heading" className="mb-3 text-lg font-semibold text-slate-900">
