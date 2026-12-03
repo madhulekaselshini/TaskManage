@@ -253,7 +253,8 @@ export default function Home() {
           throw new Error("Allow notifications in your browser to enable reminders.");
         }
 
-        const registration = await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.register("/sw.js");
+        const registration = await navigator.serviceWorker.ready;
         const subscription =
           (await registration.pushManager.getSubscription()) ||
           (await registration.pushManager.subscribe({
