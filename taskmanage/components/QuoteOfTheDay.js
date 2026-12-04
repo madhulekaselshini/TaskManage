@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { getDailyQuote } from "@/lib/daily-quote";
 
 export default function QuoteOfTheDay() {
-  const [quote, setQuote] = useState("");
+  const [quote, setQuote] = useState(null);
 
   useEffect(() => {
     const updateQuote = () => setQuote(getDailyQuote(new Date()));
@@ -26,9 +26,14 @@ export default function QuoteOfTheDay() {
         Quote of the day
       </h2>
       {quote ? (
-        <blockquote className="mt-3 text-lg font-medium leading-relaxed text-slate-900">
-          {quote}
-        </blockquote>
+        <>
+          <blockquote className="mt-3 text-lg font-medium leading-relaxed text-slate-900">
+            &ldquo;{quote.text}&rdquo;
+          </blockquote>
+          <cite className="mt-3 block text-sm not-italic text-slate-600">
+            — {quote.author}, {quote.source}
+          </cite>
+        </>
       ) : (
         <p role="status" className="mt-3 text-sm text-slate-500">
           Loading today&apos;s quote...

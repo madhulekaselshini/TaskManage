@@ -66,8 +66,9 @@ The selection is saved in the current browser.
 
 ## Quote of the day
 
-The Dashboard displays an original motivational quote that changes each day
-according to the browser's local calendar date.
+The Dashboard displays a public-domain motivational quote with its author and
+source. The quote changes each day according to the browser's local calendar
+date.
 
 ## Recent activity
 
