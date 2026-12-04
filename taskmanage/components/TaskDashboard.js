@@ -145,6 +145,10 @@ export default function Home() {
     }),
     [tasks],
   );
+  const completionPercent =
+    taskCounts.total === 0
+      ? 0
+      : Math.round((taskCounts.completed / taskCounts.total) * 100);
 
   const visibleTasks = useMemo(() => {
     const normalizedSearch = searchInput.trim().toLowerCase();
@@ -426,6 +430,42 @@ export default function Home() {
                 <StatCard label="Pending" value={taskCounts.pending} accent="text-amber-700" />
                 <StatCard label="In progress" value={taskCounts.inProgress} accent="text-blue-700" />
                 <StatCard label="Completed" value={taskCounts.completed} accent="text-emerald-700" />
+              </section>
+
+              <section
+                aria-labelledby="completion-progress-heading"
+                className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <h2
+                    id="completion-progress-heading"
+                    className="font-semibold text-slate-900"
+                  >
+                    Overall progress
+                  </h2>
+                  <p className="text-sm font-medium text-slate-600">
+                    {taskCounts.completed}/{taskCounts.total} tasks completed
+                  </p>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Task completion progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={completionPercent}
+                  aria-valuetext={`${taskCounts.completed} of ${taskCounts.total} tasks completed`}
+                  className="mt-3 h-3 overflow-hidden rounded-full bg-slate-200"
+                >
+                  <div
+                    className="h-full rounded-full bg-blue-600 transition-[width] duration-500"
+                    style={{ width: `${completionPercent}%` }}
+                  />
+                </div>
+                {taskCounts.total === 0 && (
+                  <p className="mt-2 text-sm text-slate-500">
+                    Create a task to start tracking your progress.
+                  </p>
+                )}
               </section>
 
               <section
