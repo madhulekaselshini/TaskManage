@@ -19,6 +19,13 @@ enum TaskPriority {
   HIGH
 }
 
+enum TaskFrequency {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
 model User {
   id                String             @id @default(cuid())
   name              String?
@@ -36,6 +43,7 @@ model Task {
   description     String?
   status          TaskStatus   @default(PENDING)
   priority        TaskPriority @default(MEDIUM)
+  frequency       TaskFrequency @default(NONE)
   dueDate         DateTime?    @db.Date
   reminderSentFor DateTime?    @db.Date
   createdAt       DateTime     @default(now())

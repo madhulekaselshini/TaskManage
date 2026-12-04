@@ -61,6 +61,7 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
   const [reminderNotice, setReminderNotice] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [pushRemindersEnabled, setPushRemindersEnabled] = useState(false);
@@ -156,6 +157,7 @@ export default function Home() {
 
   async function addTask(taskDetails) {
     setActionError("");
+    setActionNotice("");
     setReminderNotice("");
     setIsBusy(true);
 
@@ -181,6 +183,7 @@ export default function Home() {
 
   async function updateTask(id, changes) {
     setActionError("");
+    setActionNotice("");
     setReminderNotice("");
     setIsBusy(true);
 
@@ -192,11 +195,20 @@ export default function Home() {
       });
       const data = await readTaskResponse(response);
       const { task } = data;
-      setTasks((currentTasks) =>
-        currentTasks.map((currentTask) =>
+      setTasks((currentTasks) => {
+        const updatedTasks = currentTasks.map((currentTask) =>
           currentTask.id === task.id ? task : currentTask,
-        ),
-      );
+        );
+        if (
+          data.nextTask &&
+          !updatedTasks.some((currentTask) => currentTask.id === data.nextTask.id)
+        ) {
+          updatedTasks.unshift(data.nextTask);
+        }
+
+        return updatedTasks;
+      });
+      setActionNotice(data.nextTask ? "Next occurrence added to your task list." : "");
       setReminderNotice(data.reminderWarning || "");
       return true;
     } catch (error) {
@@ -341,6 +353,11 @@ export default function Home() {
           {actionError && (
             <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
               {actionError}
+            </p>
+          )}
+          {actionNotice && (
+            <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+              {actionNotice}
             </p>
           )}
           {reminderNotice && (

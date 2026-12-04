@@ -24,6 +24,7 @@ export function toTaskResponse(task) {
     description: task.description ?? "",
     status: task.status,
     priority: task.priority,
+    frequency: task.frequency,
     dueDate: task.dueDate?.toISOString().slice(0, 10) ?? "",
     createdAt: task.createdAt.toISOString(),
   };

@@ -38,6 +38,14 @@ Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately c
 
 The project also provides the standard Next.js `build`, `start`, and `lint` scripts.
 
+## Recurring tasks
+
+Tasks can be set to repeat daily, weekly, or monthly. When a recurring task is
+marked complete, TaskManage keeps the completed task and creates its next
+pending occurrence, due one interval after the completion date. Recurring tasks
+need a due date. Apply the checked-in database migration with `npm run db:migrate`
+before deploying this feature.
+
 ## Browser push reminders
 
 Users can enable browser push notifications from the dashboard. The scheduled Vercel function targets 9:00 a.m. India Standard Time (IST) each day and notifies subscribed browsers about unfinished tasks due the next day. On Vercel Hobby, the actual run may be delayed within the scheduled hour. If a user creates or changes an unfinished task to be due tomorrow during or after the reminder window, the app sends that reminder immediately instead. Email, a custom sending domain, and Resend are not required.

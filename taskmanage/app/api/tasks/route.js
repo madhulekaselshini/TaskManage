@@ -9,6 +9,7 @@ const taskSelection = {
   description: true,
   status: true,
   priority: true,
+  frequency: true,
   dueDate: true,
   createdAt: true,
 };

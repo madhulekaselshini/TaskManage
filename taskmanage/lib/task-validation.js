@@ -1,10 +1,12 @@
 const taskStatuses = new Set(["PENDING", "IN_PROGRESS", "COMPLETED"]);
 const taskPriorities = new Set(["LOW", "MEDIUM", "HIGH"]);
+const taskFrequencies = new Set(["NONE", "DAILY", "WEEKLY", "MONTHLY"]);
 const allowedFields = new Set([
   "title",
   "description",
   "status",
   "priority",
+  "frequency",
   "dueDate",
 ]);
 
@@ -67,6 +69,17 @@ export function validateTaskInput(input, { partial = false } = {}) {
     data.priority = priority;
   }
 
+  if (!partial || Object.hasOwn(input, "frequency")) {
+    const frequency = Object.hasOwn(input, "frequency")
+      ? input.frequency
+      : "NONE";
+    if (!taskFrequencies.has(frequency)) {
+      return { error: "Choose a valid task frequency." };
+    }
+
+    data.frequency = frequency;
+  }
+
   if (!partial || Object.hasOwn(input, "dueDate")) {
     const dueDate = Object.hasOwn(input, "dueDate") ? input.dueDate : null;
     if (dueDate === null || dueDate === "") {
@@ -84,6 +97,10 @@ export function validateTaskInput(input, { partial = false } = {}) {
     } else {
       return { error: "Enter a valid due date." };
     }
+  }
+
+  if (!partial && data.frequency !== "NONE" && !data.dueDate) {
+    return { error: "Set a due date for a repeating task." };
   }
 
   return { data };

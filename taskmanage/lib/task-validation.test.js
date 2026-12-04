@@ -15,6 +15,7 @@ test("validates and normalizes a new task", () => {
       description: null,
       status: "PENDING",
       priority: "MEDIUM",
+      frequency: "NONE",
       dueDate: new Date("2026-12-02T00:00:00.000Z"),
     },
   });
@@ -36,4 +37,23 @@ test("validates partial updates and rejects empty updates", () => {
     data: { status: "COMPLETED" },
   });
   assert.match(validateTaskInput({}, { partial: true }).error, /at least one field/);
+});
+
+test("accepts recurring tasks only with a due date", () => {
+  assert.deepEqual(
+    validateTaskInput({
+      title: "Take vitamins",
+      frequency: "DAILY",
+      dueDate: "2026-12-03",
+    }).data.frequency,
+    "DAILY",
+  );
+  assert.match(
+    validateTaskInput({ title: "Take vitamins", frequency: "DAILY" }).error,
+    /due date for a repeating task/,
+  );
+  assert.match(
+    validateTaskInput({ title: "Task", frequency: "YEARLY" }).error,
+    /valid task frequency/,
+  );
 });

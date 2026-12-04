@@ -21,6 +21,12 @@ const priorityStyles = {
   HIGH: "bg-rose-100 text-rose-800",
 };
 
+const frequencyLabels = {
+  DAILY: "Repeats daily",
+  WEEKLY: "Repeats weekly",
+  MONTHLY: "Repeats monthly",
+};
+
 export default function TaskCard({ task, today, onSave, onDelete, isBusy }) {
   const [isEditing, setIsEditing] = useState(false);
   const isOverdue =
@@ -74,6 +80,11 @@ export default function TaskCard({ task, today, onSave, onDelete, isBusy }) {
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${priorityStyles[task.priority]}`}>
               {task.priority.charAt(0) + task.priority.slice(1).toLowerCase()} priority
             </span>
+            {frequencyLabels[task.frequency] && (
+              <span className="rounded-full bg-cyan-100 px-2.5 py-1 text-xs font-semibold text-cyan-800">
+                {frequencyLabels[task.frequency]}
+              </span>
+            )}
           </div>
         </div>
         <div className="flex shrink-0 gap-2">

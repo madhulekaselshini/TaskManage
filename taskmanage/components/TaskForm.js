@@ -7,6 +7,7 @@ const emptyTask = {
   description: "",
   status: "PENDING",
   priority: "MEDIUM",
+  frequency: "NONE",
   dueDate: "",
 };
 
@@ -23,6 +24,7 @@ export default function TaskForm({
     description: initialTask.description ?? "",
     status: initialTask.status ?? "PENDING",
     priority: initialTask.priority ?? "MEDIUM",
+    frequency: initialTask.frequency ?? "NONE",
     dueDate: initialTask.dueDate ?? "",
   });
   const [error, setError] = useState("");
@@ -104,7 +106,7 @@ export default function TaskForm({
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label htmlFor={fieldId("status")} className="mb-1 block text-sm font-medium text-slate-700">
             Status
@@ -138,8 +140,29 @@ export default function TaskForm({
           </select>
         </div>
         <div>
+          <label htmlFor={fieldId("frequency")} className="mb-1 block text-sm font-medium text-slate-700">
+            Frequency
+          </label>
+          <select
+            id={fieldId("frequency")}
+            name="frequency"
+            value={form.frequency}
+            onChange={updateField}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+          >
+            <option value="NONE">Does not repeat</option>
+            <option value="DAILY">Daily</option>
+            <option value="WEEKLY">Weekly</option>
+            <option value="MONTHLY">Monthly</option>
+          </select>
+        </div>
+        <div>
           <label htmlFor={fieldId("due-date")} className="mb-1 block text-sm font-medium text-slate-700">
-            Due date <span className="font-normal text-slate-500">(optional)</span>
+            Due date {form.frequency === "NONE" ? (
+              <span className="font-normal text-slate-500">(optional)</span>
+            ) : (
+              <span aria-hidden="true">*</span>
+            )}
           </label>
           <input
             id={fieldId("due-date")}
@@ -147,8 +170,14 @@ export default function TaskForm({
             type="date"
             value={form.dueDate}
             onChange={updateField}
+            required={form.frequency !== "NONE"}
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
           />
+          {form.frequency !== "NONE" && (
+            <p className="mt-1 text-xs text-slate-500">
+              The next task is due based on when you complete this one.
+            </p>
+          )}
         </div>
       </div>
 
