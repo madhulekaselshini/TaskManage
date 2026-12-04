@@ -12,6 +12,7 @@ export default function TaskList({
   isBusy,
   onSave,
   onDelete,
+  onToggleComplete,
 }) {
   if (isLoading) {
     return (
@@ -70,6 +71,7 @@ export default function TaskList({
           isBusy={isBusy}
           onSave={onSave}
           onDelete={onDelete}
+          onToggleComplete={onToggleComplete}
         />
       ))}
     </div>

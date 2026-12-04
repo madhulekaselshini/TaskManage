@@ -62,6 +62,7 @@ export default function Home() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
+  const [undoCompletion, setUndoCompletion] = useState(null);
   const [reminderNotice, setReminderNotice] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [pushRemindersEnabled, setPushRemindersEnabled] = useState(false);
@@ -69,6 +70,15 @@ export default function Home() {
   const [isSavingNotifications, setIsSavingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState("");
   const today = getTodayValue();
+
+  useEffect(() => {
+    if (!undoCompletion) {
+      return undefined;
+    }
+
+    const timeout = window.setTimeout(() => setUndoCompletion(null), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [undoCompletion]);
 
   useEffect(() => {
     async function loadNotificationSubscription() {
@@ -196,9 +206,9 @@ export default function Home() {
       const data = await readTaskResponse(response);
       const { task } = data;
       setTasks((currentTasks) => {
-        const updatedTasks = currentTasks.map((currentTask) =>
-          currentTask.id === task.id ? task : currentTask,
-        );
+        const updatedTasks = currentTasks
+          .filter((currentTask) => currentTask.id !== data.removedNextTaskId)
+          .map((currentTask) => currentTask.id === task.id ? task : currentTask);
         if (
           data.nextTask &&
           !updatedTasks.some((currentTask) => currentTask.id === data.nextTask.id)
@@ -208,14 +218,47 @@ export default function Home() {
 
         return updatedTasks;
       });
-      setActionNotice(data.nextTask ? "Next occurrence added to your task list." : "");
+      setActionNotice(
+        data.nextTask
+          ? "Next occurrence added to your task list."
+          : data.removedNextTaskId
+            ? "Task reopened; its pending next occurrence was removed."
+            : "",
+      );
       setReminderNotice(data.reminderWarning || "");
-      return true;
+      return data;
     } catch (error) {
       setActionError(getErrorMessage(error));
       return false;
     } finally {
       setIsBusy(false);
+    }
+  }
+
+  async function toggleTaskCompletion(task) {
+    setUndoCompletion(null);
+    const nextStatus =
+      task.status === "COMPLETED" ? "PENDING" : "COMPLETED";
+    const result = await updateTask(task.id, { status: nextStatus });
+
+    if (result && nextStatus === "COMPLETED") {
+      setUndoCompletion({ taskId: task.id, previousStatus: task.status });
+    }
+
+    return Boolean(result);
+  }
+
+  async function undoTaskCompletion() {
+    if (!undoCompletion) {
+      return;
+    }
+
+    const result = await updateTask(undoCompletion.taskId, {
+      status: undoCompletion.previousStatus,
+    });
+    if (result) {
+      setUndoCompletion(null);
+      setActionNotice("Completion undone.");
     }
   }
 
@@ -356,9 +399,19 @@ export default function Home() {
             </p>
           )}
           {actionNotice && (
-            <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
-              {actionNotice}
-            </p>
+            <div role="status" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+              <span>{actionNotice}</span>
+              {undoCompletion && (
+                <button
+                  type="button"
+                  onClick={undoTaskCompletion}
+                  disabled={isBusy}
+                  className="font-semibold underline underline-offset-2 hover:text-emerald-950 disabled:opacity-60"
+                >
+                  Undo
+                </button>
+              )}
+            </div>
           )}
           {reminderNotice && (
             <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
@@ -486,6 +539,7 @@ export default function Home() {
               isBusy={isBusy}
               onSave={updateTask}
               onDelete={deleteTask}
+              onToggleComplete={toggleTaskCompletion}
             />
           </section>
         </div>

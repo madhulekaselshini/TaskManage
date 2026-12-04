@@ -27,7 +27,14 @@ const frequencyLabels = {
   MONTHLY: "Repeats monthly",
 };
 
-export default function TaskCard({ task, today, onSave, onDelete, isBusy }) {
+export default function TaskCard({
+  task,
+  today,
+  onSave,
+  onDelete,
+  onToggleComplete,
+  isBusy,
+}) {
   const [isEditing, setIsEditing] = useState(false);
   const isOverdue =
     task.dueDate && task.dueDate < today && task.status !== "COMPLETED";
@@ -64,7 +71,29 @@ export default function TaskCard({ task, today, onSave, onDelete, isBusy }) {
     <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h3 className="break-words text-lg font-semibold text-slate-900">{task.title}</h3>
+          <div className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              checked={task.status === "COMPLETED"}
+              onChange={() => onToggleComplete(task)}
+              disabled={isBusy}
+              aria-label={
+                task.status === "COMPLETED"
+                  ? `Reopen ${task.title}`
+                  : `Mark ${task.title} as complete`
+              }
+              className="mt-1 size-5 shrink-0 cursor-pointer accent-emerald-600 disabled:cursor-not-allowed"
+            />
+            <h3
+              className={`break-words text-lg font-semibold ${
+                task.status === "COMPLETED"
+                  ? "text-slate-500 line-through"
+                  : "text-slate-900"
+              }`}
+            >
+              {task.title}
+            </h3>
+          </div>
           {task.description && (
             <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">
               {task.description}

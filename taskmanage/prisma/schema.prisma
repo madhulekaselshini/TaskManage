@@ -50,10 +50,14 @@ model Task {
   updatedAt       DateTime     @updatedAt
   userId          String
   user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recurrenceParentId String?
+  recurrenceParent   Task?        @relation("TaskOccurrences", fields: [recurrenceParentId], references: [id], onDelete: SetNull)
+  recurrenceOccurrences Task[]    @relation("TaskOccurrences")
 
   @@index([userId, status])
   @@index([userId, dueDate])
   @@index([dueDate, status, reminderSentFor])
+  @@index([recurrenceParentId])
 }
 
 model PushSubscription {

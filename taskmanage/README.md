@@ -44,7 +44,8 @@ Tasks can be set to repeat daily, weekly, or monthly. When a recurring task is
 marked complete, TaskManage keeps the completed task and creates its next
 pending occurrence, due one interval after the completion date. Recurring tasks
 need a due date. Apply the checked-in database migration with `npm run db:migrate`
-before deploying this feature.
+before deploying this feature. Use the checkbox on a task to mark it complete;
+the Undo action restores its prior status and removes its pending next occurrence.
 
 ## Browser push reminders
 

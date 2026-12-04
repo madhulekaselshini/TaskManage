@@ -53,7 +53,16 @@ export async function PATCH(request, { params }) {
 
   const existingTask = await prisma.task.findFirst({
     where: { id, userId },
-    select: { dueDate: true, status: true, frequency: true },
+    select: {
+      dueDate: true,
+      status: true,
+      frequency: true,
+      recurrenceOccurrences: {
+        where: { status: "PENDING" },
+        take: 1,
+        select: { id: true },
+      },
+    },
   });
   if (!existingTask) {
     return Response.json({ error: "Task not found." }, { status: 404 });
@@ -84,7 +93,7 @@ export async function PATCH(request, { params }) {
     validation.data.status === "COMPLETED" &&
     updatedFrequency !== "NONE";
 
-  const { task, nextTask } = await prisma.$transaction(async (transaction) => {
+  const { task, nextTask, removedNextTaskId } = await prisma.$transaction(async (transaction) => {
     const result = await transaction.task.updateMany({
       where: {
         id,
@@ -104,7 +113,24 @@ export async function PATCH(request, { params }) {
           select: taskSelection,
         }),
         nextTask: null,
+        removedNextTaskId: null,
       };
+    }
+
+    let removedNextTaskId = null;
+    if (taskReopened && existingTask.recurrenceOccurrences[0]) {
+      const occurrence = existingTask.recurrenceOccurrences[0];
+      const deletion = await transaction.task.deleteMany({
+        where: {
+          id: occurrence.id,
+          recurrenceParentId: id,
+          userId,
+          status: "PENDING",
+        },
+      });
+      if (deletion.count > 0) {
+        removedNextTaskId = occurrence.id;
+      }
     }
 
     const completedTask = await transaction.task.findFirst({
@@ -113,7 +139,7 @@ export async function PATCH(request, { params }) {
     });
 
     if (!completedTask || !createsNextOccurrence) {
-      return { task: completedTask, nextTask: null };
+      return { task: completedTask, nextTask: null, removedNextTaskId };
     }
 
     const nextTask = await transaction.task.create({
@@ -124,12 +150,13 @@ export async function PATCH(request, { params }) {
         priority: completedTask.priority,
         frequency: completedTask.frequency,
         dueDate: getNextTaskDueDate(completedTask.frequency),
+        recurrenceParentId: completedTask.id,
         userId,
       },
       select: taskSelection,
     });
 
-    return { task: completedTask, nextTask };
+    return { task: completedTask, nextTask, removedNextTaskId };
   });
 
   if (!task) {
@@ -156,6 +183,7 @@ export async function PATCH(request, { params }) {
   return Response.json({
     task: toTaskResponse(task),
     ...(nextTask ? { nextTask: toTaskResponse(nextTask) } : {}),
+    ...(removedNextTaskId ? { removedNextTaskId } : {}),
     ...(reminderWarning ? { reminderWarning } : {}),
   });
 }
