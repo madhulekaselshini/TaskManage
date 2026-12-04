@@ -1,0 +1,39 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { getDailyQuote } from "@/lib/daily-quote";
+
+export default function QuoteOfTheDay() {
+  const [quote, setQuote] = useState("");
+
+  useEffect(() => {
+    const updateQuote = () => setQuote(getDailyQuote(new Date()));
+    updateQuote();
+
+    const intervalId = window.setInterval(updateQuote, 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  return (
+    <section
+      aria-labelledby="quote-of-the-day-heading"
+      className="mt-8 w-full max-w-2xl rounded-xl border border-slate-200 border-l-4 border-l-blue-500 bg-white p-5 shadow-sm"
+    >
+      <h2
+        id="quote-of-the-day-heading"
+        className="text-sm font-semibold uppercase tracking-wide text-slate-600"
+      >
+        Quote of the day
+      </h2>
+      {quote ? (
+        <blockquote className="mt-3 text-lg font-medium leading-relaxed text-slate-900">
+          {quote}
+        </blockquote>
+      ) : (
+        <p role="status" className="mt-3 text-sm text-slate-500">
+          Loading today&apos;s quote...
+        </p>
+      )}
+    </section>
+  );
+}

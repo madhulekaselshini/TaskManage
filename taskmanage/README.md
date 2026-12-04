@@ -64,6 +64,11 @@ the streak migration is deployed; older completions are not backfilled.
 Use the moon/sun button on the Dashboard to switch between light and night mode.
 The selection is saved in the current browser.
 
+## Quote of the day
+
+The Dashboard displays an original motivational quote that changes each day
+according to the browser's local calendar date.
+
 ## Recent activity
 
 The Dashboard lists the 10 latest task actions: creation, updates, completion,

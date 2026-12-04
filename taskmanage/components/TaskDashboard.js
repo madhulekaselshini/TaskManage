@@ -8,6 +8,7 @@ import TaskForm from "./TaskForm";
 import CalendarView from "./CalendarView";
 import TaskStreakSummary from "./TaskStreakSummary";
 import RecentActivity from "./RecentActivity";
+import QuoteOfTheDay from "./QuoteOfTheDay";
 
 const viewTitles = {
   dashboard: "Dashboard",
@@ -560,6 +561,8 @@ export default function Home() {
             />
           ) : activeView === "dashboard" ? (
             <>
+              <QuoteOfTheDay />
+
               <section aria-label="Task statistics" className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard label="Total tasks" value={taskCounts.total} accent="text-slate-900" />
                 <StatCard label="Pending" value={taskCounts.pending} accent="text-amber-700" />
