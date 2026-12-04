@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import TaskForm from "./TaskForm";
 
 const statusLabels = {
@@ -36,6 +36,7 @@ export default function TaskCard({
   isBusy,
 }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
   const isOverdue =
     task.dueDate && task.dueDate < today && task.status !== "COMPLETED";
   const formattedDueDate = task.dueDate
@@ -51,6 +52,21 @@ export default function TaskCard({
     if (saved) {
       setIsEditing(false);
     }
+  }
+
+  useEffect(() => {
+    if (!showCelebration) {
+      return undefined;
+    }
+
+    const timeout = window.setTimeout(() => setShowCelebration(false), 900);
+    return () => window.clearTimeout(timeout);
+  }, [showCelebration]);
+
+  async function toggleCompletion() {
+    const isCompleting = task.status !== "COMPLETED";
+    const saved = await onToggleComplete(task);
+    setShowCelebration(Boolean(saved && isCompleting));
   }
 
   if (isEditing) {
@@ -71,11 +87,11 @@ export default function TaskCard({
     <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <div className="flex items-start gap-3">
+          <div className="flex flex-wrap items-start gap-3">
             <input
               type="checkbox"
               checked={task.status === "COMPLETED"}
-              onChange={() => onToggleComplete(task)}
+              onChange={toggleCompletion}
               disabled={isBusy}
               aria-label={
                 task.status === "COMPLETED"
@@ -93,6 +109,14 @@ export default function TaskCard({
             >
               {task.title}
             </h3>
+            {showCelebration && (
+              <span
+                role="status"
+                className="task-completion-celebration shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-sm font-medium text-amber-800"
+              >
+                <span aria-hidden="true">🎉</span> Nice work!
+              </span>
+            )}
           </div>
           {task.description && (
             <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">
