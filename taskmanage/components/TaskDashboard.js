@@ -5,9 +5,11 @@ import Sidebar from "./Sidebar";
 import StatCard from "./StatCard";
 import TaskList from "./TaskList";
 import TaskForm from "./TaskForm";
+import CalendarView from "./CalendarView";
 
 const viewTitles = {
   dashboard: "Dashboard",
+  calendar: "Calendar",
   all: "My Tasks",
   PENDING: "Pending Tasks",
   IN_PROGRESS: "In Progress",
@@ -481,7 +483,14 @@ export default function Home() {
             </p>
           )}
 
-          {activeView === "dashboard" ? (
+          {activeView === "calendar" ? (
+            <CalendarView
+              tasks={tasks}
+              isLoading={isLoading}
+              loadError={loadError}
+              onRetry={() => setReloadVersion((version) => version + 1)}
+            />
+          ) : activeView === "dashboard" ? (
             <>
               <section aria-label="Task statistics" className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard label="Total tasks" value={taskCounts.total} accent="text-slate-900" />
@@ -581,6 +590,7 @@ export default function Home() {
             </section>
           )}
 
+          {activeView !== "calendar" && (
           <section aria-labelledby="task-list-heading" className="mt-9">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -640,6 +650,7 @@ export default function Home() {
               onToggleComplete={toggleTaskCompletion}
             />
           </section>
+          )}
         </div>
       </main>
     </div>

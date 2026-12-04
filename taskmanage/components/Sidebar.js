@@ -1,5 +1,6 @@
 const navigationItems = [
   { id: "dashboard", label: "Dashboard" },
+  { id: "calendar", label: "Calendar" },
   { id: "all", label: "My Tasks" },
   { id: "PENDING", label: "Pending" },
   { id: "IN_PROGRESS", label: "In Progress" },
