@@ -1,24 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatRelativeTime } from "@/lib/relative-time";
 
 const actionLabels = {
-  TASK_CREATED: "Created task",
-  TASK_UPDATED: "Updated task",
-  TASK_COMPLETED: "Completed task",
-  TASK_REOPENED: "Reopened task",
-  TASK_DELETED: "Deleted task",
+  TASK_CREATED: "Created",
+  TASK_UPDATED: "Updated",
+  TASK_COMPLETED: "Completed",
+  TASK_REOPENED: "Reopened",
+  TASK_DELETED: "Deleted",
   NEXT_OCCURRENCE_CREATED: "Scheduled next occurrence",
 };
-
-function formatActivityTime(value) {
-  return new Date(value).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 async function getActivities(signal) {
   const response = await fetch("/api/activity", { signal });
@@ -48,6 +40,7 @@ export default function RecentActivity({ refreshKey }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,6 +51,7 @@ export default function RecentActivity({ refreshKey }) {
 
       try {
         setActivities(await getActivities(controller.signal));
+        setNow(Date.now());
       } catch (loadError) {
         if (loadError instanceof Error && loadError.name === "AbortError") {
           return;
@@ -78,6 +72,11 @@ export default function RecentActivity({ refreshKey }) {
     loadActivities();
     return () => controller.abort();
   }, [refreshKey, retryKey]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   return (
     <section
@@ -124,18 +123,19 @@ export default function RecentActivity({ refreshKey }) {
               key={activity.id}
               className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
-              <p className="min-w-0 break-words text-sm text-slate-700">
-                <span className="font-medium text-slate-900">
-                  {actionLabels[activity.action] ?? "Updated task"}
-                </span>
-                <span>: {activity.taskTitle}</span>
-              </p>
-              <time
-                dateTime={activity.createdAt}
-                className="shrink-0 text-xs text-slate-500"
-              >
-                {formatActivityTime(activity.createdAt)}
-              </time>
+              <div className="min-w-0">
+                <time
+                  dateTime={activity.createdAt}
+                  title={new Date(activity.createdAt).toLocaleString()}
+                  className="text-sm font-medium text-slate-900"
+                >
+                  {actionLabels[activity.action] ?? "Updated"}{" "}
+                  {formatRelativeTime(activity.createdAt, now)}
+                </time>
+                <p className="mt-1 break-words text-sm text-slate-600">
+                  {activity.taskTitle}
+                </p>
+              </div>
             </li>
           ))}
         </ul>

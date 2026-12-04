@@ -67,7 +67,8 @@ The selection is saved in the current browser.
 ## Recent activity
 
 The Dashboard lists the 10 latest task actions: creation, updates, completion,
-reopening, deletion, and recurring-task scheduling. Activity tracking starts
+reopening, deletion, and recurring-task scheduling. Each entry shows how long
+ago it happened (for example, “Completed 15 mins ago”). Activity tracking starts
 when its database migration is deployed; earlier actions are not backfilled.
 
 ## Browser push reminders
