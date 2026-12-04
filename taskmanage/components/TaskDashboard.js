@@ -63,6 +63,7 @@ export default function Home() {
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
   const [undoCompletion, setUndoCompletion] = useState(null);
+  const [showCompletionCelebration, setShowCompletionCelebration] = useState(false);
   const [reminderNotice, setReminderNotice] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [pushRemindersEnabled, setPushRemindersEnabled] = useState(false);
@@ -79,6 +80,18 @@ export default function Home() {
     const timeout = window.setTimeout(() => setUndoCompletion(null), 8000);
     return () => window.clearTimeout(timeout);
   }, [undoCompletion]);
+
+  useEffect(() => {
+    if (!showCompletionCelebration) {
+      return undefined;
+    }
+
+    const timeout = window.setTimeout(
+      () => setShowCompletionCelebration(false),
+      1800,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [showCompletionCelebration]);
 
   useEffect(() => {
     async function loadNotificationSubscription() {
@@ -241,12 +254,14 @@ export default function Home() {
 
   async function toggleTaskCompletion(task) {
     setUndoCompletion(null);
+    setShowCompletionCelebration(false);
     const nextStatus =
       task.status === "COMPLETED" ? "PENDING" : "COMPLETED";
     const result = await updateTask(task.id, { status: nextStatus });
 
     if (result && nextStatus === "COMPLETED") {
       setUndoCompletion({ taskId: task.id, previousStatus: task.status });
+      setShowCompletionCelebration(true);
     }
 
     return Boolean(result);
@@ -416,6 +431,15 @@ export default function Home() {
                 </button>
               )}
             </div>
+          )}
+          {showCompletionCelebration && (
+            <p
+              role="status"
+              className="task-completion-celebration mt-4 inline-flex rounded-full bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800"
+            >
+              <span aria-hidden="true">🎉</span>
+              <span className="ml-2">Nice work!</span>
+            </p>
           )}
           {reminderNotice && (
             <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">

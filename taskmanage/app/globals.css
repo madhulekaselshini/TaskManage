@@ -24,3 +24,31 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.task-completion-celebration {
+  animation: task-completion-pop 1.8s ease-out both;
+}
+
+@keyframes task-completion-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(0.35rem) scale(0.95);
+  }
+
+  18%,
+  78% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-0.2rem) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-completion-celebration {
+    animation: none;
+  }
+}
