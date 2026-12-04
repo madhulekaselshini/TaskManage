@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Sidebar from "./Sidebar";
 import StatCard from "./StatCard";
 import TaskList from "./TaskList";
@@ -16,6 +16,32 @@ const viewTitles = {
   IN_PROGRESS: "In Progress",
   COMPLETED: "Completed Tasks",
 };
+
+const themePreferenceKey = "taskmanage-theme";
+const themePreferenceListeners = new Set();
+
+function subscribeToThemePreference(listener) {
+  themePreferenceListeners.add(listener);
+  window.addEventListener("storage", listener);
+
+  return () => {
+    themePreferenceListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+function getThemePreference() {
+  return window.localStorage.getItem(themePreferenceKey) === "dark";
+}
+
+function getServerThemePreference() {
+  return false;
+}
+
+function saveThemePreference(isDarkMode) {
+  window.localStorage.setItem(themePreferenceKey, isDarkMode ? "dark" : "light");
+  themePreferenceListeners.forEach((listener) => listener());
+}
 
 function getTodayValue() {
   return new Date().toISOString().slice(0, 10);
@@ -98,6 +124,11 @@ function CurrentDateTime() {
 export default function Home() {
   const [tasks, setTasks] = useState([]);
   const [activeView, setActiveView] = useState("dashboard");
+  const isDarkMode = useSyncExternalStore(
+    subscribeToThemePreference,
+    getThemePreference,
+    getServerThemePreference,
+  );
   const [searchInput, setSearchInput] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("ALL");
   const [formVersion, setFormVersion] = useState(0);
@@ -425,13 +456,23 @@ export default function Home() {
     setActiveView("all");
   }
 
+  function toggleTheme() {
+    saveThemePreference(!isDarkMode);
+  }
+
   const hasActiveFilters =
     searchInput.trim() !== "" ||
     priorityFilter !== "ALL" ||
     (activeView !== "all" && activeView !== "dashboard");
 
   return (
-    <div className="min-h-screen bg-slate-100 md:flex">
+    <div
+      className={`min-h-screen md:flex ${
+        isDarkMode
+          ? "dark-theme bg-slate-950 text-slate-100"
+          : "bg-slate-100 text-slate-900"
+      }`}
+    >
       <Sidebar activeView={activeView} onNavigate={setActiveView} />
 
       <main id="main-content" className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
@@ -447,13 +488,34 @@ export default function Home() {
               </p>
             </div>
             {activeView === "dashboard" && (
-              <button
-                type="button"
-                onClick={() => setActiveView("all")}
-                className="self-start rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 sm:self-auto"
-              >
-                Create a task
-              </button>
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={isDarkMode ? "Switch to light mode" : "Switch to night mode"}
+                  aria-pressed={isDarkMode}
+                  title={isDarkMode ? "Switch to light mode" : "Switch to night mode"}
+                  className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
+                  {isDarkMode ? (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
+                      <circle cx="12" cy="12" r="4" />
+                      <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+                    </svg>
+                  ) : (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
+                      <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5a8.6 8.6 0 1 0 12 12Z" />
+                    </svg>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView("all")}
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                  Create a task
+                </button>
+              </div>
             )}
             {activeView === "all" && <CurrentDateTime />}
           </header>
