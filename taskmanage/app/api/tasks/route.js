@@ -11,6 +11,7 @@ const taskSelection = {
   priority: true,
   frequency: true,
   dueDate: true,
+  completedAt: true,
   createdAt: true,
 };
 
@@ -46,7 +47,13 @@ export async function POST(request) {
   }
 
   const task = await prisma.task.create({
-    data: { ...validation.data, userId },
+    data: {
+      ...validation.data,
+      ...(validation.data.status === "COMPLETED"
+        ? { completedAt: new Date() }
+        : {}),
+      userId,
+    },
     select: taskSelection,
   });
 

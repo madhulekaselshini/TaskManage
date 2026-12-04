@@ -6,6 +6,7 @@ import StatCard from "./StatCard";
 import TaskList from "./TaskList";
 import TaskForm from "./TaskForm";
 import CalendarView from "./CalendarView";
+import TaskStreakSummary from "./TaskStreakSummary";
 
 const viewTitles = {
   dashboard: "Dashboard",
@@ -534,6 +535,8 @@ export default function Home() {
                   </p>
                 )}
               </section>
+
+              <TaskStreakSummary tasks={tasks} />
 
               <section
                 aria-labelledby="push-reminders-heading"

@@ -26,6 +26,7 @@ export function toTaskResponse(task) {
     priority: task.priority,
     frequency: task.frequency,
     dueDate: task.dueDate?.toISOString().slice(0, 10) ?? "",
+    completedAt: task.completedAt?.toISOString() ?? null,
     createdAt: task.createdAt.toISOString(),
   };
 }

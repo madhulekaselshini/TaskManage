@@ -12,6 +12,7 @@ const taskSelection = {
   priority: true,
   frequency: true,
   dueDate: true,
+  completedAt: true,
   createdAt: true,
 };
 
@@ -87,6 +88,9 @@ export async function PATCH(request, { params }) {
     existingTask.status === "COMPLETED" &&
     Object.hasOwn(validation.data, "status") &&
     validation.data.status !== "COMPLETED";
+  const taskMarkedComplete =
+    existingTask.status !== "COMPLETED" &&
+    validation.data.status === "COMPLETED";
   const shouldResetReminder = dueDateChanged || taskReopened;
   const createsNextOccurrence =
     existingTask.status !== "COMPLETED" &&
@@ -102,6 +106,8 @@ export async function PATCH(request, { params }) {
       },
       data: {
         ...validation.data,
+        ...(taskMarkedComplete ? { completedAt: new Date() } : {}),
+        ...(taskReopened ? { completedAt: null } : {}),
         ...(shouldResetReminder ? { reminderSentFor: null } : {}),
       },
     });

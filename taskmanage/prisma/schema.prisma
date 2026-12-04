@@ -46,6 +46,7 @@ model Task {
   frequency       TaskFrequency @default(NONE)
   dueDate         DateTime?    @db.Date
   reminderSentFor DateTime?    @db.Date
+  completedAt     DateTime?
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
   userId          String

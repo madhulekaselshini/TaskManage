@@ -53,6 +53,12 @@ The Calendar page displays tasks with due dates in a month grid. Use the month
 controls to browse, and select **Today** to return to the current month. Tasks
 without due dates are not placed on the calendar.
 
+## Daily streaks
+
+The Dashboard tracks current and best streaks when at least one task is completed
+each day, using India Standard Time. Completion dates are tracked from the date
+the streak migration is deployed; older completions are not backfilled.
+
 ## Browser push reminders
 
 Users can enable browser push notifications from the dashboard. The scheduled Vercel function targets 9:00 a.m. India Standard Time (IST) each day and notifies subscribed browsers about unfinished tasks due the next day. On Vercel Hobby, the actual run may be delayed within the scheduled hour. If a user creates or changes an unfinished task to be due tomorrow during or after the reminder window, the app sends that reminder immediately instead. Email, a custom sending domain, and Resend are not required.
