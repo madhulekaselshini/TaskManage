@@ -51,6 +51,47 @@ function decodeVapidPublicKey(base64String) {
   return Uint8Array.from(rawData, (character) => character.charCodeAt(0));
 }
 
+function CurrentDateTime() {
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setCurrentTime(new Date());
+    }, 15_000);
+
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const formattedDateTime = currentTime.toLocaleString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  return (
+    <time
+      dateTime={currentTime.toISOString()}
+      aria-label={`Current local date and time: ${formattedDateTime}`}
+      className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm sm:self-auto"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        className="size-4 shrink-0"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </svg>
+      {formattedDateTime}
+    </time>
+  );
+}
+
 export default function Home() {
   const [tasks, setTasks] = useState([]);
   const [activeView, setActiveView] = useState("dashboard");
@@ -411,6 +452,7 @@ export default function Home() {
                 Create a task
               </button>
             )}
+            {activeView === "all" && <CurrentDateTime />}
           </header>
 
           {actionError && (
