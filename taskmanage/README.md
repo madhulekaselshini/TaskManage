@@ -64,6 +64,12 @@ the streak migration is deployed; older completions are not backfilled.
 Use the moon/sun button on the Dashboard to switch between light and night mode.
 The selection is saved in the current browser.
 
+## Recent activity
+
+The Dashboard lists the 10 latest task actions: creation, updates, completion,
+reopening, deletion, and recurring-task scheduling. Activity tracking starts
+when its database migration is deployed; earlier actions are not backfilled.
+
 ## Browser push reminders
 
 Users can enable browser push notifications from the dashboard. The scheduled Vercel function targets 9:00 a.m. India Standard Time (IST) each day and notifies subscribed browsers about unfinished tasks due the next day. On Vercel Hobby, the actual run may be delayed within the scheduled hour. If a user creates or changes an unfinished task to be due tomorrow during or after the reminder window, the app sends that reminder immediately instead. Email, a custom sending domain, and Resend are not required.

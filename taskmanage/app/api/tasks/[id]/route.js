@@ -144,7 +144,23 @@ export async function PATCH(request, { params }) {
       select: taskSelection,
     });
 
-    if (!completedTask || !createsNextOccurrence) {
+    if (!completedTask) {
+      return { task: null, nextTask: null, removedNextTaskId };
+    }
+
+    await transaction.taskActivity.create({
+      data: {
+        action: taskMarkedComplete
+          ? "TASK_COMPLETED"
+          : taskReopened
+            ? "TASK_REOPENED"
+            : "TASK_UPDATED",
+        taskTitle: completedTask.title,
+        userId,
+      },
+    });
+
+    if (!createsNextOccurrence) {
       return { task: completedTask, nextTask: null, removedNextTaskId };
     }
 
@@ -160,6 +176,14 @@ export async function PATCH(request, { params }) {
         userId,
       },
       select: taskSelection,
+    });
+
+    await transaction.taskActivity.create({
+      data: {
+        action: "NEXT_OCCURRENCE_CREATED",
+        taskTitle: nextTask.title,
+        userId,
+      },
     });
 
     return { task: completedTask, nextTask, removedNextTaskId };
@@ -201,9 +225,32 @@ export async function DELETE(_request, { params }) {
   }
 
   const { id } = await params;
-  const result = await prisma.task.deleteMany({ where: { id, userId } });
+  const deletedTask = await prisma.$transaction(async (transaction) => {
+    const task = await transaction.task.findFirst({
+      where: { id, userId },
+      select: { title: true },
+    });
+    if (!task) {
+      return null;
+    }
 
-  if (result.count === 0) {
+    const result = await transaction.task.deleteMany({ where: { id, userId } });
+    if (result.count === 0) {
+      return null;
+    }
+
+    await transaction.taskActivity.create({
+      data: {
+        action: "TASK_DELETED",
+        taskTitle: task.title,
+        userId,
+      },
+    });
+
+    return task;
+  });
+
+  if (!deletedTask) {
     return Response.json({ error: "Task not found." }, { status: 404 });
   }
 

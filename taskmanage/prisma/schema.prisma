@@ -26,6 +26,15 @@ enum TaskFrequency {
   MONTHLY
 }
 
+enum TaskActivityAction {
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_COMPLETED
+  TASK_REOPENED
+  TASK_DELETED
+  NEXT_OCCURRENCE_CREATED
+}
+
 model User {
   id                String             @id @default(cuid())
   name              String?
@@ -35,6 +44,7 @@ model User {
   updatedAt         DateTime           @updatedAt
   tasks             Task[]
   pushSubscriptions PushSubscription[]
+  taskActivities    TaskActivity[]
 }
 
 model Task {
@@ -72,4 +82,15 @@ model PushSubscription {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+model TaskActivity {
+  id        String             @id @default(cuid())
+  action    TaskActivityAction
+  taskTitle String
+  createdAt DateTime           @default(now())
+  userId    String
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

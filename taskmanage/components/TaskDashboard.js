@@ -7,6 +7,7 @@ import TaskList from "./TaskList";
 import TaskForm from "./TaskForm";
 import CalendarView from "./CalendarView";
 import TaskStreakSummary from "./TaskStreakSummary";
+import RecentActivity from "./RecentActivity";
 
 const viewTitles = {
   dashboard: "Dashboard",
@@ -133,6 +134,7 @@ export default function Home() {
   const [priorityFilter, setPriorityFilter] = useState("ALL");
   const [formVersion, setFormVersion] = useState(0);
   const [reloadVersion, setReloadVersion] = useState(0);
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -274,6 +276,7 @@ export default function Home() {
       const { task } = data;
       setTasks((currentTasks) => [task, ...currentTasks]);
       setFormVersion((currentVersion) => currentVersion + 1);
+      setActivityRefreshKey((currentVersion) => currentVersion + 1);
       setReminderNotice(data.reminderWarning || "");
       return true;
     } catch (error) {
@@ -298,6 +301,7 @@ export default function Home() {
       });
       const data = await readTaskResponse(response);
       const { task } = data;
+      setActivityRefreshKey((currentVersion) => currentVersion + 1);
       setTasks((currentTasks) => {
         const updatedTasks = currentTasks
           .filter((currentTask) => currentTask.id !== data.removedNextTaskId)
@@ -375,6 +379,7 @@ export default function Home() {
       }
 
       setTasks((currentTasks) => currentTasks.filter((item) => item.id !== id));
+      setActivityRefreshKey((currentVersion) => currentVersion + 1);
     } catch (error) {
       setActionError(getErrorMessage(error));
     } finally {
@@ -641,6 +646,8 @@ export default function Home() {
                   iPad, add TaskManage to your Home Screen first.
                 </p>
               </section>
+
+              <RecentActivity refreshKey={activityRefreshKey} />
             </>
           ) : (
             <section aria-labelledby="create-task-heading" className="mt-8">
@@ -655,7 +662,7 @@ export default function Home() {
             </section>
           )}
 
-          {activeView !== "calendar" && (
+          {activeView !== "calendar" && activeView !== "dashboard" && (
           <section aria-labelledby="task-list-heading" className="mt-9">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>

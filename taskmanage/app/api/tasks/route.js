@@ -46,15 +46,37 @@ export async function POST(request) {
     return Response.json({ error: validation.error }, { status: 400 });
   }
 
-  const task = await prisma.task.create({
-    data: {
-      ...validation.data,
-      ...(validation.data.status === "COMPLETED"
-        ? { completedAt: new Date() }
-        : {}),
-      userId,
-    },
-    select: taskSelection,
+  const task = await prisma.$transaction(async (transaction) => {
+    const createdTask = await transaction.task.create({
+      data: {
+        ...validation.data,
+        ...(validation.data.status === "COMPLETED"
+          ? { completedAt: new Date() }
+          : {}),
+        userId,
+      },
+      select: taskSelection,
+    });
+
+    await transaction.taskActivity.create({
+      data: {
+        action: "TASK_CREATED",
+        taskTitle: createdTask.title,
+        userId,
+      },
+    });
+
+    if (createdTask.status === "COMPLETED") {
+      await transaction.taskActivity.create({
+        data: {
+          action: "TASK_COMPLETED",
+          taskTitle: createdTask.title,
+          userId,
+        },
+      });
+    }
+
+    return createdTask;
   });
 
   let reminderWarning = null;
