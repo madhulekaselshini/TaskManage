@@ -9,10 +9,12 @@ import CalendarView from "./CalendarView";
 import TaskStreakSummary from "./TaskStreakSummary";
 import RecentActivity from "./RecentActivity";
 import QuoteOfTheDay from "./QuoteOfTheDay";
+import FocusTracker from "./FocusTracker";
 
 const viewTitles = {
   dashboard: "Dashboard",
   calendar: "Calendar",
+  focus: "Focus Tracker",
   all: "My Tasks",
   PENDING: "Pending Tasks",
   IN_PROGRESS: "In Progress",
@@ -559,6 +561,8 @@ export default function Home() {
               loadError={loadError}
               onRetry={() => setReloadVersion((version) => version + 1)}
             />
+          ) : activeView === "focus" ? (
+            <FocusTracker />
           ) : activeView === "dashboard" ? (
             <>
               <QuoteOfTheDay />
@@ -665,7 +669,9 @@ export default function Home() {
             </section>
           )}
 
-          {activeView !== "calendar" && activeView !== "dashboard" && (
+          {activeView !== "calendar" &&
+            activeView !== "dashboard" &&
+            activeView !== "focus" && (
           <section aria-labelledby="task-list-heading" className="mt-9">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>

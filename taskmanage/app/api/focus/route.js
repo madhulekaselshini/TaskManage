@@ -1,0 +1,270 @@
+import { prisma } from "@/lib/prisma";
+import {
+  getElapsedFocusSeconds,
+  getFocusDayRange,
+  getFocusSessionEndTime,
+  hasFocusSessionExpired,
+  validateFocusAction,
+} from "@/lib/focus-tracker";
+import { getTaskUserId, readJsonBody } from "@/lib/task-api";
+
+const activeStatuses = ["RUNNING", "PAUSED"];
+const focusSessionSelection = {
+  id: true,
+  startedAt: true,
+  endedAt: true,
+  plannedDurationMinutes: true,
+  elapsedSeconds: true,
+  activeSegmentStartedAt: true,
+  status: true,
+  isCompleted: true,
+};
+
+function toFocusSessionResponse(session) {
+  return {
+    ...session,
+    startedAt: session.startedAt.toISOString(),
+    endedAt: session.endedAt?.toISOString() ?? null,
+    activeSegmentStartedAt:
+      session.activeSegmentStartedAt?.toISOString() ?? null,
+  };
+}
+
+async function findActiveSession(userId) {
+  return prisma.focusSession.findFirst({
+    where: { userId, status: { in: activeStatuses } },
+    orderBy: { startedAt: "desc" },
+    select: focusSessionSelection,
+  });
+}
+
+async function finishExpiredSession(session, now, userId) {
+  if (!session || !hasFocusSessionExpired(session, now)) {
+    return session;
+  }
+
+  const endedAt = getFocusSessionEndTime(session);
+  const result = await prisma.focusSession.updateMany({
+    where: { id: session.id, status: "RUNNING" },
+    data: {
+      endedAt,
+      elapsedSeconds: session.plannedDurationMinutes * 60,
+      activeSegmentStartedAt: null,
+      status: "FINISHED",
+    },
+  });
+
+  if (result.count === 0) {
+    return findActiveSession(userId);
+  }
+
+  return null;
+}
+
+export async function GET() {
+  const userId = await getTaskUserId();
+  if (!userId) {
+    return Response.json(
+      { error: "Sign in to use the Focus Tracker." },
+      { status: 401 },
+    );
+  }
+
+  const now = new Date();
+  const dayRange = getFocusDayRange(now);
+  let activeSession = await findActiveSession(userId);
+  activeSession = await finishExpiredSession(activeSession, now, userId);
+
+  const [user, sessions] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferredFocusDurationMinutes: true },
+    }),
+    prisma.focusSession.findMany({
+      where: {
+        userId,
+        startedAt: { gte: dayRange.start, lt: dayRange.end },
+      },
+      orderBy: [{ startedAt: "asc" }, { id: "asc" }],
+      select: focusSessionSelection,
+    }),
+  ]);
+
+  return Response.json({
+    date: dayRange.dateKey,
+    preferredFocusDurationMinutes:
+      user?.preferredFocusDurationMinutes ?? null,
+    activeSession: activeSession
+      ? toFocusSessionResponse(activeSession)
+      : null,
+    sessions: sessions.map(toFocusSessionResponse),
+  });
+}
+
+export async function POST(request) {
+  const userId = await getTaskUserId();
+  if (!userId) {
+    return Response.json(
+      { error: "Sign in to use the Focus Tracker." },
+      { status: 401 },
+    );
+  }
+
+  const body = await readJsonBody(request);
+  if (body.error) {
+    return Response.json({ error: body.error }, { status: 400 });
+  }
+
+  const validation = validateFocusAction(body.data);
+  if (validation.error) {
+    return Response.json({ error: validation.error }, { status: 400 });
+  }
+
+  const { action } = validation.data;
+  const now = new Date();
+
+  if (action === "set-preference") {
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        preferredFocusDurationMinutes: validation.data.durationMinutes,
+      },
+      select: { preferredFocusDurationMinutes: true },
+    });
+
+    return Response.json({
+      preferredFocusDurationMinutes: user.preferredFocusDurationMinutes,
+    });
+  }
+
+  if (action === "start") {
+    const activeSession = await finishExpiredSession(
+      await findActiveSession(userId),
+      now,
+      userId,
+    );
+    if (activeSession) {
+      return Response.json(
+        { error: "End your current focus session before starting another." },
+        { status: 409 },
+      );
+    }
+
+    const session = await prisma.$transaction(async (transaction) => {
+      await transaction.user.update({
+        where: { id: userId },
+        data: {
+          preferredFocusDurationMinutes: validation.data.durationMinutes,
+        },
+      });
+
+      const active = await transaction.focusSession.findFirst({
+        where: { userId, status: { in: activeStatuses } },
+        select: { id: true },
+      });
+      if (active) {
+        return null;
+      }
+
+      return transaction.focusSession.create({
+        data: {
+          userId,
+          startedAt: now,
+          activeSegmentStartedAt: now,
+          plannedDurationMinutes: validation.data.durationMinutes,
+        },
+        select: focusSessionSelection,
+      });
+    });
+
+    if (!session) {
+      return Response.json(
+        { error: "End your current focus session before starting another." },
+        { status: 409 },
+      );
+    }
+
+    return Response.json({ session: toFocusSessionResponse(session) }, { status: 201 });
+  }
+
+  const currentSession = await findActiveSession(userId);
+  if (
+    action === "end" &&
+    currentSession &&
+    hasFocusSessionExpired(currentSession, now)
+  ) {
+    await finishExpiredSession(currentSession, now, userId);
+    return Response.json({ ended: true });
+  }
+
+  const session = await finishExpiredSession(
+    currentSession,
+    now,
+    userId,
+  );
+  if (!session) {
+    return Response.json(
+      { error: "There is no active focus session." },
+      { status: 409 },
+    );
+  }
+
+  if (action === "pause") {
+    if (session.status !== "RUNNING") {
+      return Response.json(
+        { error: "The focus session is already paused." },
+        { status: 409 },
+      );
+    }
+
+    const updatedSession = await prisma.focusSession.update({
+      where: { id: session.id },
+      data: {
+        status: "PAUSED",
+        elapsedSeconds: getElapsedFocusSeconds(session, now),
+        activeSegmentStartedAt: null,
+      },
+      select: focusSessionSelection,
+    });
+
+    return Response.json({ session: toFocusSessionResponse(updatedSession) });
+  }
+
+  if (action === "resume") {
+    if (session.status !== "PAUSED") {
+      return Response.json(
+        { error: "Only a paused focus session can be resumed." },
+        { status: 409 },
+      );
+    }
+
+    const updatedSession = await prisma.focusSession.update({
+      where: { id: session.id },
+      data: {
+        status: "RUNNING",
+        activeSegmentStartedAt: now,
+      },
+      select: focusSessionSelection,
+    });
+
+    return Response.json({ session: toFocusSessionResponse(updatedSession) });
+  }
+
+  const elapsedSeconds = getElapsedFocusSeconds(session, now);
+  const endedAt =
+    elapsedSeconds >= session.plannedDurationMinutes * 60
+      ? getFocusSessionEndTime(session)
+      : now;
+  const updatedSession = await prisma.focusSession.update({
+    where: { id: session.id },
+    data: {
+      status: "FINISHED",
+      endedAt,
+      elapsedSeconds,
+      activeSegmentStartedAt: null,
+    },
+    select: focusSessionSelection,
+  });
+
+  return Response.json({ session: toFocusSessionResponse(updatedSession) });
+}

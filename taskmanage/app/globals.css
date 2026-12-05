@@ -61,6 +61,69 @@ body {
   border-color: #475569;
 }
 
+.dark-theme .recent-activity {
+  border-color: #334155;
+  background-color: #1e293b;
+}
+
+.dark-theme .recent-activity-header {
+  border-color: #334155;
+  background-image: none;
+  background-color: #1e293b;
+}
+
+.dark-theme .recent-activity-item,
+.dark-theme .recent-activity-loading-card {
+  border-color: #334155;
+  background-color: #273449;
+}
+
+.dark-theme .recent-activity-item:hover {
+  border-color: #475569;
+  background-color: #334155;
+}
+
+.dark-theme .recent-activity-skeleton {
+  background-color: #475569;
+}
+
+.dark-theme .recent-activity-title {
+  color: #f1f5f9;
+}
+
+.dark-theme .recent-activity-muted {
+  color: #94a3b8;
+}
+
+.dark-theme .recent-activity .text-amber-700 {
+  color: #fcd34d;
+}
+
+.dark-theme .recent-activity .text-rose-700 {
+  color: #fda4af;
+}
+
+.dark-theme .recent-activity .text-violet-700 {
+  color: #c4b5fd;
+}
+
+.dark-theme .focus-tracker .border-slate-100,
+.dark-theme .focus-tracker .divide-slate-100 > :not(:last-child) {
+  border-color: #334155;
+}
+
+.dark-theme .focus-tracker .focus-session-list > li + li {
+  border-top-color: #334155;
+}
+
+.dark-theme .focus-tracker .border-blue-200 {
+  border-color: #1e40af;
+}
+
+.dark-theme .focus-tracker .ring-blue-100 {
+  --tw-ring-color: #1e3a8a;
+}
+
 .dark-theme .hover\:bg-slate-50:hover {
   background-color: #334155;
 }

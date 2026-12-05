@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  getElapsedFocusSeconds,
+  getFocusDayRange,
+  getFocusSessionEndTime,
+  hasFocusSessionExpired,
+  validateFocusAction,
+  validateFocusDuration,
+} from "./focus-tracker.js";
+
+test("accepts preferred and custom focus durations within the allowed range", () => {
+  for (const duration of [5, 30, 50, 60, 240]) {
+    assert.equal(validateFocusDuration(duration), true);
+  }
+
+  for (const duration of [4, 241, 30.5, "50", null]) {
+    assert.equal(validateFocusDuration(duration), false);
+  }
+});
+
+test("validates focus actions and rejects unsupported request fields", () => {
+  assert.equal(validateFocusAction({ action: "start", durationMinutes: 50 }).error, undefined);
+  assert.equal(
+    validateFocusAction({ action: "start", durationMinutes: 50, userId: "x" }).error,
+    "Focus tracker data contains unsupported fields.",
+  );
+  assert.ok(validateFocusAction({ action: "unknown" }).error);
+  assert.ok(validateFocusAction({ action: "toString" }).error);
+});
+
+test("uses India Standard Time to find today's session range", () => {
+  const { dateKey, start, end } = getFocusDayRange(
+    new Date("2026-12-04T20:00:00.000Z"),
+  );
+
+  assert.equal(dateKey, "2026-12-05");
+  assert.equal(start.toISOString(), "2026-12-04T18:30:00.000Z");
+  assert.equal(end.toISOString(), "2026-12-05T18:30:00.000Z");
+});
+
+test("counts only running time and caps it at the selected duration", () => {
+  const session = {
+    status: "RUNNING",
+    plannedDurationMinutes: 50,
+    elapsedSeconds: 120,
+    activeSegmentStartedAt: new Date("2026-12-05T09:00:00.000Z"),
+  };
+
+  assert.equal(
+    getElapsedFocusSeconds(session, new Date("2026-12-05T09:01:00.000Z")),
+    180,
+  );
+  assert.equal(
+    getElapsedFocusSeconds(session, new Date("2026-12-05T10:00:00.000Z")),
+    3000,
+  );
+  assert.equal(hasFocusSessionExpired(session, new Date("2026-12-05T10:00:00.000Z")), true);
+});
+
+test("calculates the planned end time after a pause and resume", () => {
+  const endTime = getFocusSessionEndTime({
+    plannedDurationMinutes: 50,
+    elapsedSeconds: 600,
+    activeSegmentStartedAt: new Date("2026-12-05T09:10:00.000Z"),
+  });
+
+  assert.equal(endTime.toISOString(), "2026-12-05T09:50:00.000Z");
+});
+
+test("paused sessions do not expire while their timer is stopped", () => {
+  const session = {
+    status: "PAUSED",
+    plannedDurationMinutes: 50,
+    elapsedSeconds: 1800,
+    activeSegmentStartedAt: null,
+  };
+
+  assert.equal(getElapsedFocusSeconds(session, new Date()), 1800);
+  assert.equal(hasFocusSessionExpired(session, new Date()), false);
+});

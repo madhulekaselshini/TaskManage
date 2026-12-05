@@ -36,15 +36,17 @@ enum TaskActivityAction {
 }
 
 model User {
-  id                String             @id @default(cuid())
-  name              String?
-  email             String             @unique
-  passwordHash      String?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  tasks             Task[]
-  pushSubscriptions PushSubscription[]
-  taskActivities    TaskActivity[]
+  id                            String             @id @default(cuid())
+  name                          String?
+  email                         String             @unique
+  passwordHash                  String?
+  preferredFocusDurationMinutes Int?
+  createdAt                     DateTime           @default(now())
+  updatedAt                     DateTime           @updatedAt
+  tasks                         Task[]
+  pushSubscriptions             PushSubscription[]
+  taskActivities                TaskActivity[]
+  focusSessions                 FocusSession[]
 }
 
 model Task {
@@ -93,4 +95,27 @@ model TaskActivity {
   user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+enum FocusSessionStatus {
+  RUNNING
+  PAUSED
+  FINISHED
+}
+
+model FocusSession {
+  id                     String             @id @default(cuid())
+  startedAt              DateTime           @default(now())
+  endedAt                DateTime?
+  plannedDurationMinutes Int
+  elapsedSeconds         Int                @default(0)
+  activeSegmentStartedAt DateTime?
+  status                 FocusSessionStatus @default(RUNNING)
+  isCompleted            Boolean            @default(false)
+  createdAt              DateTime           @default(now())
+  userId                 String
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([userId, status])
 }

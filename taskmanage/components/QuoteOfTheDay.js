@@ -31,7 +31,7 @@ export default function QuoteOfTheDay() {
             &ldquo;{quote.text}&rdquo;
           </blockquote>
           <cite className="mt-3 block text-sm not-italic text-slate-600">
-            — {quote.author}, {quote.source}
+            — {quote.author}
           </cite>
         </>
       ) : (

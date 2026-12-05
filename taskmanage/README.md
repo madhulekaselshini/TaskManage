@@ -31,7 +31,7 @@ Prerequisites: Node.js and a Supabase project.
    npm run dev
    ```
 
-`db:migrate` requires the Supabase project to be available. It applies the existing initial migration to the project's `public` schema. The generated Prisma Client is written to the ignored `generated/prisma` directory.
+`db:migrate` requires the Supabase project to be available. It applies the checked-in migrations to the project's `public` schema. The generated Prisma Client is written to the ignored `generated/prisma` directory.
 Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately creating a new migration during development.
 
 ## Next.js scripts
@@ -53,6 +53,15 @@ The Calendar page displays tasks with due dates in a month grid. Use the month
 controls to browse, and select **Today** to return to the current month. Tasks
 without due dates are not placed on the calendar.
 
+## Focus Tracker
+
+The Focus Tracker saves each user's preferred session duration and daily
+sessions to the database. Choose 30, 50, or 60 minutes, or a custom duration
+from 5 to 240 minutes. Sessions can be paused, resumed, or ended early. Mark a
+finished session with its checkbox to include its actual focused time in the
+daily total. Daily reports use India Standard Time. Apply the checked-in
+migration with `npm run db:migrate` before using this feature.
+
 ## Daily streaks
 
 The Dashboard tracks current and best streaks when at least one task is completed
@@ -66,9 +75,8 @@ The selection is saved in the current browser.
 
 ## Quote of the day
 
-The Dashboard displays a public-domain motivational quote with its author and
-source. The quote changes each day according to the browser's local calendar
-date.
+The Dashboard displays one of five motivational quotes with its author. The
+quotes rotate daily according to the browser's local calendar date.
 
 ## Recent activity
 

@@ -9,12 +9,16 @@ test("returns the same quote throughout a local calendar day", () => {
   assert.deepEqual(getDailyQuote(morning), getDailyQuote(evening));
 });
 
-test("changes the quote on each consecutive day", () => {
-  const today = new Date(2026, 11, 4);
-  const tomorrow = new Date(2026, 11, 5);
+test("rotates through only the five quotes and repeats after five days", () => {
+  const start = new Date(2026, 11, 4);
+  const quotes = Array.from({ length: 5 }, (_, day) =>
+    getDailyQuote(new Date(2026, 11, 4 + day)),
+  );
+  const sixthDay = getDailyQuote(new Date(2026, 11, 9));
 
-  assert.notEqual(getDailyQuote(today).text, getDailyQuote(tomorrow).text);
-  assert.ok(getDailyQuote(today).author);
+  assert.equal(new Set(quotes.map(({ text }) => text)).size, 5);
+  assert.ok(quotes.every(({ author }) => author));
+  assert.deepEqual(sixthDay, getDailyQuote(start));
 });
 
 test("requires a valid date", () => {
