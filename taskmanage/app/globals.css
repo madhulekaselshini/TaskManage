@@ -124,6 +124,24 @@ body {
   --tw-ring-color: #1e3a8a;
 }
 
+.dark-theme .weekly-work-insights .bg-violet-50,
+.dark-theme .weekly-work-insights .bg-violet-50\/70 {
+  background-color: #2e1065;
+}
+
+.dark-theme .weekly-work-insights .text-violet-700,
+.dark-theme .weekly-work-insights .text-violet-800 {
+  color: #ddd6fe;
+}
+
+.dark-theme .weekly-work-insights .weekly-work-gridline {
+  border-color: #475569;
+}
+
+.dark-theme .weekly-work-insights .weekly-work-bar {
+  background-color: #8b5cf6;
+}
+
 .dark-theme .hover\:bg-slate-50:hover {
   background-color: #334155;
 }

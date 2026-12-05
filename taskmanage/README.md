@@ -66,6 +66,12 @@ the total. Daily reports use India Standard Time and can be viewed by date.
 Apply the checked-in migrations with `npm run db:migrate` before using this
 feature.
 
+The Focus Tracker also includes Weekly Work Insights. Its Monday-to-Sunday
+chart combines completed timer sessions and manually recorded sessions without
+double-counting, groups timer sessions by the browser's local date, and shows
+the total, seven-day average, most productive day, and selected-day sessions.
+Use **Previous** to browse earlier weeks and **This week** to return.
+
 ## Daily streaks
 
 The Dashboard tracks current and best streaks when at least one task is completed

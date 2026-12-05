@@ -92,7 +92,7 @@ async function requestJson(url, options = {}) {
   return data;
 }
 
-export default function FocusTracker() {
+export default function FocusTracker({ onSessionsChanged }) {
   const [tracker, setTracker] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -207,6 +207,9 @@ export default function FocusTracker() {
           body: JSON.stringify(payload),
         });
         setReloadKey((current) => current + 1);
+        if (payload.action !== "set-preference") {
+          onSessionsChanged?.();
+        }
         return result;
       } catch (error) {
         setActionError(
@@ -219,7 +222,7 @@ export default function FocusTracker() {
         setIsSaving(false);
       }
     },
-    [],
+    [onSessionsChanged],
   );
 
   useEffect(() => {
@@ -302,6 +305,7 @@ export default function FocusTracker() {
           item.id === session.id ? { ...item, isCompleted } : item,
         ),
       }));
+      onSessionsChanged?.();
     } catch (error) {
       setActionError(
         error instanceof Error

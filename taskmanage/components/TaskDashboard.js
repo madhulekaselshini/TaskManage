@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Sidebar from "./Sidebar";
 import StatCard from "./StatCard";
 import TaskList from "./TaskList";
@@ -10,6 +16,7 @@ import TaskStreakSummary from "./TaskStreakSummary";
 import RecentActivity from "./RecentActivity";
 import QuoteOfTheDay from "./QuoteOfTheDay";
 import FocusTracker from "./FocusTracker";
+import WeeklyWorkInsights from "./WeeklyWorkInsights";
 
 const viewTitles = {
   dashboard: "Dashboard",
@@ -138,6 +145,7 @@ export default function Home() {
   const [formVersion, setFormVersion] = useState(0);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [activityRefreshKey, setActivityRefreshKey] = useState(0);
+  const [focusRefreshKey, setFocusRefreshKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -151,6 +159,9 @@ export default function Home() {
   const [isSavingNotifications, setIsSavingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState("");
   const today = getTodayValue();
+  const handleFocusSessionsChanged = useCallback(() => {
+    setFocusRefreshKey((current) => current + 1);
+  }, []);
 
   useEffect(() => {
     if (!undoCompletion) {
@@ -562,7 +573,10 @@ export default function Home() {
               onRetry={() => setReloadVersion((version) => version + 1)}
             />
           ) : activeView === "focus" ? (
-            <FocusTracker />
+            <>
+              <WeeklyWorkInsights refreshKey={focusRefreshKey} />
+              <FocusTracker onSessionsChanged={handleFocusSessionsChanged} />
+            </>
           ) : activeView === "dashboard" ? (
             <>
               <QuoteOfTheDay />
