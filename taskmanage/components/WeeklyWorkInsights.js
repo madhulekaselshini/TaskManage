@@ -188,6 +188,31 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
     () => summary?.days.find((day) => day.date === selectedDate) ?? null,
     [selectedDate, summary],
   );
+  const completedSelectedSessions = useMemo(
+    () =>
+      selectedDay?.sessions.filter(
+        (session) => session.isCompleted && session.elapsedSeconds > 0,
+      ) ?? [],
+    [selectedDay],
+  );
+  const timerSessions = useMemo(
+    () =>
+      completedSelectedSessions.filter((session) => session.source === "TIMER"),
+    [completedSelectedSessions],
+  );
+  const manualSessions = useMemo(
+    () =>
+      completedSelectedSessions.filter((session) => session.source === "MANUAL"),
+    [completedSelectedSessions],
+  );
+  const manualFocusSeconds = useMemo(
+    () =>
+      manualSessions.reduce(
+        (total, session) => total + session.elapsedSeconds,
+        0,
+      ),
+    [manualSessions],
+  );
   const chartMaximumHours = useMemo(() => {
     const maximumSeconds = Math.max(
       0,
@@ -413,50 +438,72 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
                   {formatFocusTime(selectedDay.totalSeconds)} completed
                 </p>
               </div>
-              {selectedDay.sessions.length === 0 ? (
+              {completedSelectedSessions.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-500">
-                  No recorded sessions for this day.
+                  No completed sessions with recorded time for this day.
                 </p>
               ) : (
-                <ul className="mt-3 divide-y divide-slate-100">
-                  {selectedDay.sessions.map((session) => (
-                    <li
-                      key={session.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3"
-                    >
-                      <div>
-                        <p className="font-medium text-slate-800">
-                          {session.source === "MANUAL"
-                            ? "Manually recorded"
-                            : `${formatClockTime(session.startedAt, timeZone)}${
-                                session.endedAt
-                                  ? ` – ${formatClockTime(session.endedAt, timeZone)}`
-                                  : session.status === "PAUSED"
-                                    ? " – Paused"
-                                    : " – In progress"
-                              }`}
-                        </p>
-                        <p className="mt-1 text-sm text-slate-500">
-                          {formatFocusTime(session.elapsedSeconds)}
-                          {session.isCompleted
-                            ? " · Included in weekly total"
-                            : " · Not included in weekly total"}
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          session.source === "MANUAL"
-                            ? "bg-violet-100 text-violet-800"
-                            : "bg-blue-100 text-blue-800"
-                        }`}
-                      >
-                        {session.source === "MANUAL"
-                          ? "Manually Recorded"
-                          : "Timer Tracked"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="mt-4 space-y-3">
+                  {timerSessions.length > 0 && (
+                    <ul className="space-y-2">
+                      {timerSessions.map((session) => (
+                        <li
+                          key={session.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-800">
+                              {formatClockTime(session.startedAt, timeZone)}
+                              {session.endedAt &&
+                                ` – ${formatClockTime(session.endedAt, timeZone)}`}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              Timer tracked
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-lg bg-blue-100 px-3 py-1.5 text-sm font-semibold text-blue-800">
+                            {formatFocusTime(session.elapsedSeconds)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {manualSessions.length > 0 && (
+                    <details className="rounded-xl border border-slate-200 bg-slate-50">
+                      <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+                        <div>
+                          <p className="font-medium text-slate-800">
+                            Manual focus blocks
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {manualSessions.length}{" "}
+                            {manualSessions.length === 1 ? "block" : "blocks"}{" "}
+                            · {formatFocusTime(manualFocusSeconds)}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-violet-100 px-3 py-1.5 text-xs font-semibold text-violet-800">
+                          Manually Recorded
+                        </span>
+                      </summary>
+                      <ul className="space-y-2 border-t border-slate-200 px-4 py-3">
+                        {manualSessions.map((session, index) => (
+                          <li
+                            key={session.id}
+                            className="flex items-center justify-between gap-3 text-sm"
+                          >
+                            <span className="text-slate-600">
+                              Block {index + 1}
+                            </span>
+                            <span className="font-semibold text-slate-800">
+                              {formatFocusTime(session.elapsedSeconds)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
               )}
             </section>
           )}
