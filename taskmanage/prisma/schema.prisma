@@ -103,6 +103,11 @@ enum FocusSessionStatus {
   FINISHED
 }
 
+enum FocusSessionSource {
+  TIMER
+  MANUAL
+}
+
 model FocusSession {
   id                     String             @id @default(cuid())
   startedAt              DateTime           @default(now())
@@ -111,6 +116,8 @@ model FocusSession {
   elapsedSeconds         Int                @default(0)
   activeSegmentStartedAt DateTime?
   status                 FocusSessionStatus @default(RUNNING)
+  source                 FocusSessionSource @default(TIMER)
+  manualDate             DateTime?           @db.Date
   isCompleted            Boolean            @default(false)
   createdAt              DateTime           @default(now())
   userId                 String
@@ -118,4 +125,5 @@ model FocusSession {
 
   @@index([userId, startedAt])
   @@index([userId, status])
+  @@index([userId, manualDate])
 }

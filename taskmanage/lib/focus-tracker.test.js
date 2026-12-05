@@ -3,10 +3,12 @@ import test from "node:test";
 import {
   getElapsedFocusSeconds,
   getFocusDayRange,
+  getFocusDayRangeForDate,
   getFocusSessionEndTime,
   hasFocusSessionExpired,
   validateFocusAction,
   validateFocusDuration,
+  validateManualFocusDate,
 } from "./focus-tracker.js";
 
 test("accepts preferred and custom focus durations within the allowed range", () => {
@@ -27,6 +29,26 @@ test("validates focus actions and rejects unsupported request fields", () => {
   );
   assert.ok(validateFocusAction({ action: "unknown" }).error);
   assert.ok(validateFocusAction({ action: "toString" }).error);
+  assert.equal(
+    validateFocusAction({
+      action: "add-manual-block",
+      date: "2026-12-05",
+    }).error,
+    undefined,
+  );
+  assert.ok(
+    validateFocusAction({
+      action: "add-manual-block",
+      date: "2026-12-05",
+      durationMinutes: 90,
+    }).error,
+  );
+  assert.ok(
+    validateFocusAction({
+      action: "add-manual-block",
+      date: "2026-02-31",
+    }).error,
+  );
 });
 
 test("uses India Standard Time to find today's session range", () => {
@@ -37,6 +59,7 @@ test("uses India Standard Time to find today's session range", () => {
   assert.equal(dateKey, "2026-12-05");
   assert.equal(start.toISOString(), "2026-12-04T18:30:00.000Z");
   assert.equal(end.toISOString(), "2026-12-05T18:30:00.000Z");
+  assert.equal(getFocusDayRangeForDate("2026-02-31"), null);
 });
 
 test("counts only running time and caps it at the selected duration", () => {
@@ -78,4 +101,13 @@ test("paused sessions do not expire while their timer is stopped", () => {
 
   assert.equal(getElapsedFocusSeconds(session, new Date()), 1800);
   assert.equal(hasFocusSessionExpired(session, new Date()), false);
+});
+
+test("validates manual focus block dates and normalizes them for storage", () => {
+  const now = new Date("2026-12-05T06:30:00.000Z");
+  const result = validateManualFocusDate("2026-12-05", now);
+
+  assert.equal(result.error, undefined);
+  assert.equal(result.data.manualDate.toISOString(), "2026-12-05T00:00:00.000Z");
+  assert.ok(validateManualFocusDate("2026-12-06", now).error);
 });

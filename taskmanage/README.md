@@ -59,8 +59,12 @@ The Focus Tracker saves each user's preferred session duration and daily
 sessions to the database. Choose 30, 50, or 60 minutes, or a custom duration
 from 5 to 240 minutes. Sessions can be paused, resumed, or ended early. Mark a
 finished session with its checkbox to include its actual focused time in the
-daily total. Daily reports use India Standard Time. Apply the checked-in
-migration with `npm run db:migrate` before using this feature.
+daily total. Manual focus blocks use the preferred duration: check a block to
+add that many minutes, or use **+** to add another block. Manual entries are
+labeled **Manually Recorded** and can be unchecked to remove their time from
+the total. Daily reports use India Standard Time and can be viewed by date.
+Apply the checked-in migrations with `npm run db:migrate` before using this
+feature.
 
 ## Daily streaks
 

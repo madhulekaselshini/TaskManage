@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import {
   getElapsedFocusSeconds,
   getFocusDayRange,
+  getFocusDayRangeForDate,
   getFocusSessionEndTime,
   hasFocusSessionExpired,
   validateFocusAction,
@@ -13,10 +14,12 @@ const focusSessionSelection = {
   id: true,
   startedAt: true,
   endedAt: true,
+  manualDate: true,
   plannedDurationMinutes: true,
   elapsedSeconds: true,
   activeSegmentStartedAt: true,
   status: true,
+  source: true,
   isCompleted: true,
 };
 
@@ -25,6 +28,7 @@ function toFocusSessionResponse(session) {
     ...session,
     startedAt: session.startedAt.toISOString(),
     endedAt: session.endedAt?.toISOString() ?? null,
+    manualDate: session.manualDate?.toISOString().slice(0, 10) ?? null,
     activeSegmentStartedAt:
       session.activeSegmentStartedAt?.toISOString() ?? null,
   };
@@ -61,7 +65,7 @@ async function finishExpiredSession(session, now, userId) {
   return null;
 }
 
-export async function GET() {
+export async function GET(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json(
@@ -71,7 +75,14 @@ export async function GET() {
   }
 
   const now = new Date();
-  const dayRange = getFocusDayRange(now);
+  const requestedDate = new URL(request.url).searchParams.get("date");
+  const dayRange = requestedDate
+    ? getFocusDayRangeForDate(requestedDate)
+    : getFocusDayRange(now);
+  if (!dayRange || dayRange.dateKey > getFocusDayRange(now).dateKey) {
+    return Response.json({ error: "Choose a valid date up to today." }, { status: 400 });
+  }
+
   let activeSession = await findActiveSession(userId);
   activeSession = await finishExpiredSession(activeSession, now, userId);
 
@@ -83,7 +94,16 @@ export async function GET() {
     prisma.focusSession.findMany({
       where: {
         userId,
-        startedAt: { gte: dayRange.start, lt: dayRange.end },
+        OR: [
+          {
+            source: "TIMER",
+            startedAt: { gte: dayRange.start, lt: dayRange.end },
+          },
+          {
+            source: "MANUAL",
+            manualDate: new Date(`${dayRange.dateKey}T00:00:00.000Z`),
+          },
+        ],
       },
       orderBy: [{ startedAt: "asc" }, { id: "asc" }],
       select: focusSessionSelection,
@@ -135,6 +155,40 @@ export async function POST(request) {
     return Response.json({
       preferredFocusDurationMinutes: user.preferredFocusDurationMinutes,
     });
+  }
+
+  if (action === "add-manual-block") {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferredFocusDurationMinutes: true },
+    });
+    const durationMinutes = user?.preferredFocusDurationMinutes;
+    if (!durationMinutes) {
+      return Response.json(
+        { error: "Choose your preferred focus duration before adding a manual block." },
+        { status: 409 },
+      );
+    }
+
+    const session = await prisma.focusSession.create({
+      data: {
+        userId,
+        startedAt: now,
+        endedAt: now,
+        manualDate: validation.data.manualDate,
+        plannedDurationMinutes: durationMinutes,
+        elapsedSeconds: durationMinutes * 60,
+        status: "FINISHED",
+        source: "MANUAL",
+        isCompleted: true,
+      },
+      select: focusSessionSelection,
+    });
+
+    return Response.json(
+      { session: toFocusSessionResponse(session) },
+      { status: 201 },
+    );
   }
 
   if (action === "start") {

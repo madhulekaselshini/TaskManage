@@ -1,4 +1,5 @@
 const focusTimeZone = "Asia/Kolkata";
+const focusUtcOffsetMinutes = 330;
 export const MIN_FOCUS_DURATION_MINUTES = 5;
 export const MAX_FOCUS_DURATION_MINUTES = 240;
 
@@ -21,13 +22,47 @@ export function getFocusDayRange(now = new Date()) {
     dateParts.map(({ type, value }) => [type, value]),
   );
   const dateKey = `${parts.year}-${parts.month}-${parts.day}`;
+  return getFocusDayRangeForDate(dateKey);
+}
+
+export function getFocusDayRangeForDate(dateKey) {
+  if (typeof dateKey !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    return null;
+  }
+
   const [year, month, day] = dateKey.split("-").map(Number);
-  const start = new Date(Date.UTC(year, month - 1, day) - 330 * 60 * 1000);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    Number.isNaN(utcDate.getTime()) ||
+    utcDate.toISOString().slice(0, 10) !== dateKey
+  ) {
+    return null;
+  }
+
+  const start = new Date(
+    Date.UTC(year, month - 1, day) - focusUtcOffsetMinutes * 60 * 1000,
+  );
 
   return {
     dateKey,
     start,
     end: new Date(start.getTime() + 24 * 60 * 60 * 1000),
+  };
+}
+
+export function validateManualFocusDate(dateKey, now = new Date()) {
+  const dayRange = getFocusDayRangeForDate(dateKey);
+  if (!dayRange) {
+    return { error: "Enter a valid work date." };
+  }
+  if (dayRange.dateKey > getFocusDayRange(now).dateKey) {
+    return { error: "A manual session cannot be dated in the future." };
+  }
+
+  return {
+    data: {
+      manualDate: new Date(`${dayRange.dateKey}T00:00:00.000Z`),
+    },
   };
 }
 
@@ -83,6 +118,7 @@ export function validateFocusAction(input) {
   const fieldsByAction = {
     start: ["action", "durationMinutes"],
     "set-preference": ["action", "durationMinutes"],
+    "add-manual-block": ["action", "date"],
     pause: ["action"],
     resume: ["action"],
     end: ["action"],
@@ -102,6 +138,15 @@ export function validateFocusAction(input) {
     return {
       error: `Choose a duration between ${MIN_FOCUS_DURATION_MINUTES} and ${MAX_FOCUS_DURATION_MINUTES} minutes.`,
     };
+  }
+
+  if (action === "add-manual-block") {
+    const dateValidation = validateManualFocusDate(input.date);
+    if (dateValidation.error) {
+      return dateValidation;
+    }
+
+    return { data: { action, date: input.date, ...dateValidation.data } };
   }
 
   return { data: input };

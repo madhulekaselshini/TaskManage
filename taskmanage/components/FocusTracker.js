@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  getFocusDayRange,
   MAX_FOCUS_DURATION_MINUTES,
   MIN_FOCUS_DURATION_MINUTES,
 } from "@/lib/focus-tracker";
@@ -33,6 +34,10 @@ function formatFocusTime(seconds) {
   }
 
   return `${hours}h ${remainingMinutes}m`;
+}
+
+function formatManualDuration(minutes) {
+  return `${minutes} ${minutes === 1 ? "min" : "mins"}`;
 }
 
 function formatClockTime(value) {
@@ -100,7 +105,13 @@ export default function FocusTracker() {
   const [selectedDuration, setSelectedDuration] = useState(null);
   const [customDuration, setCustomDuration] = useState("");
   const [updatingSessionIds, setUpdatingSessionIds] = useState([]);
+  const [selectedDate, setSelectedDate] = useState(
+    () => getFocusDayRange().dateKey,
+  );
+  const [manualDraftIds, setManualDraftIds] = useState([0]);
+  const [addingManualDraftIds, setAddingManualDraftIds] = useState([]);
   const autoEndRequested = useRef(false);
+  const nextManualDraftId = useRef(1);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,9 +121,12 @@ export default function FocusTracker() {
       setLoadError("");
 
       try {
-        const data = await requestJson("/api/focus", {
-          signal: controller.signal,
-        });
+        const data = await requestJson(
+          `/api/focus?date=${encodeURIComponent(selectedDate)}`,
+          {
+            signal: controller.signal,
+          },
+        );
         if (!Array.isArray(data.sessions)) {
           throw new Error("The server returned an invalid focus session list.");
         }
@@ -149,7 +163,7 @@ export default function FocusTracker() {
 
     loadTracker();
     return () => controller.abort();
-  }, [reloadKey]);
+  }, [reloadKey, selectedDate]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000);
@@ -158,6 +172,14 @@ export default function FocusTracker() {
 
   const activeSession = tracker?.activeSession ?? null;
   const todaySessions = useMemo(() => tracker?.sessions ?? [], [tracker?.sessions]);
+  const manualSessions = useMemo(
+    () => todaySessions.filter((session) => session.source === "MANUAL"),
+    [todaySessions],
+  );
+  const timerSessions = useMemo(
+    () => todaySessions.filter((session) => session.source === "TIMER"),
+    [todaySessions],
+  );
   const completedSessions = useMemo(
     () => todaySessions.filter((session) => session.isCompleted),
     [todaySessions],
@@ -171,6 +193,7 @@ export default function FocusTracker() {
     [completedSessions],
   );
   const remainingSeconds = getRemainingSeconds(activeSession, now);
+  const todayDate = getFocusDayRange(new Date(now)).dateKey;
 
   const submitAction = useCallback(
     async (payload) => {
@@ -288,6 +311,23 @@ export default function FocusTracker() {
     } finally {
       setUpdatingSessionIds((current) =>
         current.filter((id) => id !== session.id),
+      );
+    }
+  }
+
+  async function addManualBlock(draftId) {
+    setAddingManualDraftIds((current) => [...current, draftId]);
+    try {
+      const result = await submitAction({
+        action: "add-manual-block",
+        date: selectedDate,
+      });
+      if (result) {
+        setManualDraftIds((current) => current.filter((id) => id !== draftId));
+      }
+    } finally {
+      setAddingManualDraftIds((current) =>
+        current.filter((id) => id !== draftId),
       );
     }
   }
@@ -513,16 +553,36 @@ export default function FocusTracker() {
           )}
 
           <section aria-labelledby="daily-focus-report-heading">
-            <div className="mb-3">
-              <h2
-                id="daily-focus-report-heading"
-                className="text-lg font-semibold text-slate-900"
-              >
-                Your daily focus report
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                {tracker.date} · India Standard Time
-              </p>
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2
+                  id="daily-focus-report-heading"
+                  className="text-lg font-semibold text-slate-900"
+                >
+                  Your daily focus report
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  {selectedDate} · India Standard Time
+                </p>
+              </div>
+              <label className="text-xs font-medium text-slate-600">
+                Report date
+                <input
+                  type="date"
+                  value={selectedDate}
+                  max={todayDate}
+                  onChange={(event) => {
+                    if (!event.target.value) {
+                      return;
+                    }
+
+                    setSelectedDate(event.target.value);
+                    setManualDraftIds([nextManualDraftId.current++]);
+                    setActionError("");
+                  }}
+                  className="ml-2 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+                />
+              </label>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -558,7 +618,9 @@ export default function FocusTracker() {
                   id="today-focus-sessions-heading"
                   className="text-lg font-semibold text-slate-900"
                 >
-                  Today&apos;s focus sessions
+                  {selectedDate === todayDate
+                    ? "Today's focus sessions"
+                    : `Focus sessions for ${selectedDate}`}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
                   Check off the sessions you completed to update your daily total.
@@ -570,62 +632,185 @@ export default function FocusTracker() {
               </span>
             </div>
 
-            {todaySessions.length === 0 ? (
-              <p className="mt-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
-                Your focus sessions will appear here.
-              </p>
-            ) : (
-              <ul className="focus-session-list mt-4 divide-y divide-slate-100">
-                {todaySessions.map((session) => {
-                  const canComplete = session.status === "FINISHED";
-                  const isUpdating = updatingSessionIds.includes(session.id);
-                  const endLabel = session.endedAt
-                    ? formatClockTime(session.endedAt)
-                    : session.status === "PAUSED"
-                      ? "Paused"
-                      : "In progress";
+            <section
+              aria-labelledby="manual-focus-blocks-heading"
+              className="mt-6 border-t border-slate-100 pt-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3
+                    id="manual-focus-blocks-heading"
+                    className="font-semibold text-slate-900"
+                  >
+                    Manually recorded focus blocks
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {tracker.preferredFocusDurationMinutes
+                      ? `Each checked block adds ${formatManualDuration(tracker.preferredFocusDurationMinutes)} to your total.`
+                      : "Choose your preferred focus duration above to add manual blocks."}
+                  </p>
+                </div>
+                {tracker.preferredFocusDurationMinutes && (
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() =>
+                      setManualDraftIds((current) => [
+                        ...current,
+                        nextManualDraftId.current++,
+                      ])
+                    }
+                    aria-label={`Add another ${formatManualDuration(tracker.preferredFocusDurationMinutes)} manual block`}
+                    className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-800 transition hover:bg-violet-100 disabled:opacity-60"
+                  >
+                    <span aria-hidden="true" className="text-xl leading-none">
+                      +
+                    </span>
+                    Add one {formatManualDuration(tracker.preferredFocusDurationMinutes)}
+                  </button>
+                )}
+              </div>
 
-                  return (
+              {tracker.preferredFocusDurationMinutes && (
+                <ul className="focus-session-list mt-3 divide-y divide-slate-100">
+                  {manualSessions.map((session) => {
+                    const isUpdating = updatingSessionIds.includes(session.id);
+                    const minutes = Math.floor(session.elapsedSeconds / 60);
+
+                    return (
+                      <li
+                        key={session.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3"
+                      >
+                        <label className="flex items-center gap-3 text-sm font-medium text-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={session.isCompleted}
+                            disabled={isUpdating}
+                            onChange={(event) =>
+                              updateCompletion(session, event.target.checked)
+                            }
+                            className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
+                            aria-label={`Include ${formatManualDuration(minutes)} of manually recorded focus time`}
+                          />
+                          <span className="font-semibold">
+                            {formatManualDuration(minutes)}
+                          </span>
+                          <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-semibold text-violet-800">
+                            Manually Recorded
+                          </span>
+                        </label>
+                        <span className="text-xs font-medium text-slate-500">
+                          {isUpdating
+                            ? "Saving..."
+                            : session.isCompleted
+                              ? "Included in total"
+                              : "Not included"}
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {manualDraftIds.map((draftId) => (
                     <li
-                      key={session.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-1 last:pb-1"
+                      key={`manual-draft-${draftId}`}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
                     >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-800">
-                          {formatClockTime(session.startedAt)} – {endLabel}
-                        </p>
-                        <p className="mt-1 text-sm text-slate-500">
-                          {session.status === "FINISHED"
-                            ? `${formatFocusTime(session.elapsedSeconds)} focused`
-                            : `${session.plannedDurationMinutes} minute session`}
-                        </p>
-                      </div>
-                      <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                      <label className="flex items-center gap-3 text-sm font-medium text-slate-800">
                         <input
                           type="checkbox"
-                          checked={session.isCompleted}
-                          disabled={!canComplete || isUpdating}
-                          onChange={(event) =>
-                            updateCompletion(session, event.target.checked)
-                          }
+                          checked={addingManualDraftIds.includes(draftId)}
+                          disabled={isSaving}
+                          onChange={(event) => {
+                            if (event.target.checked) {
+                              addManualBlock(draftId);
+                            }
+                          }}
                           className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
-                          aria-label={`Mark focus session starting at ${formatClockTime(session.startedAt)} as completed`}
+                          aria-label={`Add ${formatManualDuration(tracker.preferredFocusDurationMinutes)} of manually recorded focus time`}
                         />
-                        {isUpdating
-                          ? "Saving..."
-                          : session.isCompleted
-                            ? "Completed"
-                            : canComplete
-                              ? "Mark completed"
-                              : session.status === "PAUSED"
-                                ? "Paused"
-                                : "In progress"}
+                        <span className="font-semibold">
+                          {formatManualDuration(tracker.preferredFocusDurationMinutes)}
+                        </span>
+                        <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-semibold text-violet-800">
+                          Manually Recorded
+                        </span>
                       </label>
+                      <span className="text-xs text-slate-500">
+                        {isSaving ? "Saving..." : "Check to add to total"}
+                      </span>
                     </li>
-                  );
-                })}
-              </ul>
-            )}
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section
+              aria-labelledby="timer-focus-sessions-heading"
+              className="mt-6 border-t border-slate-100 pt-5"
+            >
+              <h3
+                id="timer-focus-sessions-heading"
+                className="font-semibold text-slate-900"
+              >
+                Timer tracked sessions
+              </h3>
+              {timerSessions.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-500">
+                  No timer sessions for this date.
+                </p>
+              ) : (
+                <ul className="focus-session-list mt-2 divide-y divide-slate-100">
+                  {timerSessions.map((session) => {
+                    const canComplete = session.status === "FINISHED";
+                    const isUpdating = updatingSessionIds.includes(session.id);
+                    const endLabel = session.endedAt
+                      ? formatClockTime(session.endedAt)
+                      : session.status === "PAUSED"
+                        ? "Paused"
+                        : "In progress";
+
+                    return (
+                      <li
+                        key={session.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-4"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800">
+                            {formatClockTime(session.startedAt)} – {endLabel}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-500">
+                            {session.status === "FINISHED"
+                              ? `${formatFocusTime(session.elapsedSeconds)} focused`
+                              : `${session.plannedDurationMinutes} minute session`}
+                          </p>
+                        </div>
+                        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={session.isCompleted}
+                            disabled={!canComplete || isUpdating}
+                            onChange={(event) =>
+                              updateCompletion(session, event.target.checked)
+                            }
+                            className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
+                            aria-label={`Mark focus session starting at ${formatClockTime(session.startedAt)} as completed`}
+                          />
+                          {isUpdating
+                            ? "Saving..."
+                            : session.isCompleted
+                              ? "Completed"
+                              : canComplete
+                                ? "Mark completed"
+                                : session.status === "PAUSED"
+                                  ? "Paused"
+                                  : "In progress"}
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
           </section>
         </>
       )}
