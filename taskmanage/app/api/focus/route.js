@@ -11,11 +11,13 @@ import {
   getFocusExpectedCompletionAt,
   getFocusResumeSchedule,
 } from "@/lib/focus-notifications";
+import { sendFocusSessionCompletionPush } from "@/lib/focus-push";
 import { getTaskUserId, readJsonBody } from "@/lib/task-api";
 
 const activeStatuses = ["RUNNING", "PAUSED"];
 const focusSessionSelection = {
   id: true,
+  userId: true,
   startedAt: true,
   endedAt: true,
   manualDate: true,
@@ -24,20 +26,27 @@ const focusSessionSelection = {
   activeSegmentStartedAt: true,
   expectedCompletionAt: true,
   status: true,
+  notificationStatus: true,
+  notificationAttempts: true,
   source: true,
   isCompleted: true,
 };
 
 function toFocusSessionResponse(session) {
   return {
-    ...session,
+    id: session.id,
     startedAt: session.startedAt.toISOString(),
     endedAt: session.endedAt?.toISOString() ?? null,
     manualDate: session.manualDate?.toISOString().slice(0, 10) ?? null,
+    plannedDurationMinutes: session.plannedDurationMinutes,
+    elapsedSeconds: session.elapsedSeconds,
     activeSegmentStartedAt:
       session.activeSegmentStartedAt?.toISOString() ?? null,
     expectedCompletionAt:
       session.expectedCompletionAt?.toISOString() ?? null,
+    status: session.status,
+    source: session.source,
+    isCompleted: session.isCompleted,
   };
 }
 
@@ -51,7 +60,7 @@ async function findActiveSession(userId) {
 
 async function finishExpiredSession(session, now, userId) {
   if (!session || !hasFocusSessionExpired(session, now)) {
-    return session;
+    return { activeSession: session, finishedSession: null };
   }
 
   const endedAt = getFocusSessionEndTime(session);
@@ -66,10 +75,30 @@ async function finishExpiredSession(session, now, userId) {
   });
 
   if (result.count === 0) {
-    return findActiveSession(userId);
+    return {
+      activeSession: await findActiveSession(userId),
+      finishedSession: null,
+    };
   }
 
-  return null;
+  const finishedSession = {
+    ...session,
+    endedAt,
+    elapsedSeconds: session.plannedDurationMinutes * 60,
+    activeSegmentStartedAt: null,
+    status: "FINISHED",
+  };
+
+  try {
+    await sendFocusSessionCompletionPush(finishedSession, now);
+  } catch (error) {
+    console.error("TaskManage immediate focus push failed.", {
+      sessionId: finishedSession.id,
+      error: error instanceof Error ? error.message : "Unknown push error.",
+    });
+  }
+
+  return { activeSession: null, finishedSession };
 }
 
 export async function GET(request) {
@@ -90,8 +119,12 @@ export async function GET(request) {
     return Response.json({ error: "Choose a valid date up to today." }, { status: 400 });
   }
 
-  let activeSession = await findActiveSession(userId);
-  activeSession = await finishExpiredSession(activeSession, now, userId);
+  const initialActiveSession = await findActiveSession(userId);
+  const { activeSession, finishedSession } = await finishExpiredSession(
+    initialActiveSession,
+    now,
+    userId,
+  );
 
   const [user, sessions] = await Promise.all([
     prisma.user.findUnique({
@@ -119,10 +152,14 @@ export async function GET(request) {
 
   return Response.json({
     date: dayRange.dateKey,
+    serverNow: now.toISOString(),
     preferredFocusDurationMinutes:
       user?.preferredFocusDurationMinutes ?? null,
     activeSession: activeSession
       ? toFocusSessionResponse(activeSession)
+      : null,
+    justFinishedSession: finishedSession
+      ? toFocusSessionResponse(finishedSession)
       : null,
     sessions: sessions.map(toFocusSessionResponse),
   });
@@ -199,7 +236,7 @@ export async function POST(request) {
   }
 
   if (action === "start") {
-    const activeSession = await finishExpiredSession(
+    const { activeSession } = await finishExpiredSession(
       await findActiveSession(userId),
       now,
       userId,
@@ -255,7 +292,13 @@ export async function POST(request) {
       );
     }
 
-    return Response.json({ session: toFocusSessionResponse(session) }, { status: 201 });
+    return Response.json(
+      {
+        session: toFocusSessionResponse(session),
+        serverNow: now.toISOString(),
+      },
+      { status: 201 },
+    );
   }
 
   const currentSession = await findActiveSession(userId);
@@ -264,11 +307,19 @@ export async function POST(request) {
     currentSession &&
     hasFocusSessionExpired(currentSession, now)
   ) {
-    await finishExpiredSession(currentSession, now, userId);
-    return Response.json({ ended: true });
+    const { finishedSession } = await finishExpiredSession(
+      currentSession,
+      now,
+      userId,
+    );
+    return Response.json({
+      ended: true,
+      session: finishedSession ? toFocusSessionResponse(finishedSession) : null,
+      serverNow: now.toISOString(),
+    });
   }
 
-  const session = await finishExpiredSession(
+  const { activeSession: session } = await finishExpiredSession(
     currentSession,
     now,
     userId,
@@ -300,7 +351,10 @@ export async function POST(request) {
       select: focusSessionSelection,
     });
 
-    return Response.json({ session: toFocusSessionResponse(updatedSession) });
+    return Response.json({
+      session: toFocusSessionResponse(updatedSession),
+      serverNow: now.toISOString(),
+    });
   }
 
   if (action === "resume") {
@@ -329,7 +383,10 @@ export async function POST(request) {
       });
     });
 
-    return Response.json({ session: toFocusSessionResponse(updatedSession) });
+    return Response.json({
+      session: toFocusSessionResponse(updatedSession),
+      serverNow: now.toISOString(),
+    });
   }
 
   const elapsedSeconds = getElapsedFocusSeconds(session, now);

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -20,6 +21,8 @@ import FocusNotificationsSetting from "./FocusNotificationsSetting";
 import WeeklyWorkInsights from "./WeeklyWorkInsights";
 import DeletedHistory from "./DeletedHistory";
 import { decodeVapidPublicKey } from "@/lib/push-client";
+import { notifyFocusSessionCompleted } from "@/lib/focus-alert-client";
+import { buildFocusCompletionNotification } from "@/lib/focus-notifications";
 
 const viewTitles = {
   dashboard: "Dashboard",
@@ -140,6 +143,11 @@ export default function Home() {
   const [reloadVersion, setReloadVersion] = useState(0);
   const [activityRefreshKey, setActivityRefreshKey] = useState(0);
   const [focusRefreshKey, setFocusRefreshKey] = useState(0);
+  const [focusReloadKey, setFocusReloadKey] = useState(0);
+  const [activeFocusSession, setActiveFocusSession] = useState(null);
+  const [focusClockOffsetMs, setFocusClockOffsetMs] = useState(0);
+  const [focusCompletionNotice, setFocusCompletionNotice] = useState(null);
+  const endingFocusSessionIdRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -156,6 +164,196 @@ export default function Home() {
   const handleFocusSessionsChanged = useCallback(() => {
     setFocusRefreshKey((current) => current + 1);
   }, []);
+  const handleActiveFocusSessionChange = useCallback((session, offsetMs = 0) => {
+    setActiveFocusSession(session);
+    if (Number.isFinite(offsetMs)) {
+      setFocusClockOffsetMs(offsetMs);
+    }
+  }, []);
+  const handleFocusSessionCompleted = useCallback((finishedSession) => {
+    if (!finishedSession?.id) {
+      return;
+    }
+
+    setActiveFocusSession((current) =>
+      current?.id === finishedSession.id ? null : current,
+    );
+    setFocusRefreshKey((current) => current + 1);
+
+    const payload = buildFocusCompletionNotification(finishedSession);
+    setFocusCompletionNotice({
+      sessionId: finishedSession.id,
+      title: payload.title,
+      body: payload.body,
+    });
+    notifyFocusSessionCompleted(finishedSession).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadActiveFocusSession() {
+      try {
+        const response = await fetch("/api/focus", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          return;
+        }
+        const data = await response.json();
+        const offsetMs = data?.serverNow
+          ? Date.parse(data.serverNow) - Date.now()
+          : 0;
+        handleActiveFocusSessionChange(
+          data?.activeSession ?? null,
+          Number.isFinite(offsetMs) ? offsetMs : 0,
+        );
+        if (data?.justFinishedSession) {
+          handleFocusSessionCompleted(data.justFinishedSession);
+        }
+      } catch {
+        // FocusTracker handles user-visible loading errors on the focus view.
+      }
+    }
+
+    loadActiveFocusSession();
+    return () => controller.abort();
+  }, [handleActiveFocusSessionChange, handleFocusSessionCompleted]);
+
+  useEffect(() => {
+    if (
+      !activeFocusSession ||
+      activeFocusSession.status !== "RUNNING" ||
+      !activeFocusSession.expectedCompletionAt
+    ) {
+      return undefined;
+    }
+
+    const expectedServerMs = Date.parse(activeFocusSession.expectedCompletionAt);
+    if (!Number.isFinite(expectedServerMs)) {
+      return undefined;
+    }
+
+    const targetLocalMs = expectedServerMs - focusClockOffsetMs + 300;
+    let cancelled = false;
+    let retryTimeoutId = null;
+
+    async function endIfExpired() {
+      if (cancelled) {
+        return;
+      }
+      const remainingMs = targetLocalMs - Date.now();
+      if (remainingMs > 0) {
+        window.clearTimeout(retryTimeoutId);
+        retryTimeoutId = window.setTimeout(endIfExpired, remainingMs + 50);
+        return;
+      }
+      if (endingFocusSessionIdRef.current === activeFocusSession.id) {
+        return;
+      }
+
+      endingFocusSessionIdRef.current = activeFocusSession.id;
+      try {
+        const response = await fetch("/api/focus", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "end" }),
+        });
+        if (!response.ok) {
+          if (response.status === 409) {
+            try {
+              const latestResponse = await fetch("/api/focus", { cache: "no-store" });
+              if (latestResponse.ok) {
+                const latestData = await latestResponse.json();
+                const finishedMatch =
+                  latestData?.justFinishedSession ??
+                  latestData?.sessions?.find(
+                    (item) =>
+                      item.id === activeFocusSession.id &&
+                      item.status === "FINISHED" &&
+                      item.elapsedSeconds >= item.plannedDurationMinutes * 60,
+                  );
+                if (finishedMatch) {
+                  handleFocusSessionCompleted(finishedMatch);
+                }
+              }
+            } catch {
+              // Ignore fallback fetch errors.
+            }
+            setActiveFocusSession((current) =>
+              current?.id === activeFocusSession.id ? null : current,
+            );
+            setFocusReloadKey((current) => current + 1);
+          } else {
+            endingFocusSessionIdRef.current = null;
+          }
+          return;
+        }
+
+        const data = await response.json();
+        const completedSession = data?.session ?? activeFocusSession;
+        handleFocusSessionCompleted(completedSession);
+        setFocusReloadKey((current) => current + 1);
+      } catch {
+        endingFocusSessionIdRef.current = null;
+      }
+    }
+
+    const delayMs = Math.max(0, targetLocalMs - Date.now()) + 50;
+    const timeoutId = window.setTimeout(endIfExpired, delayMs);
+    const intervalId = window.setInterval(endIfExpired, 15_000);
+    let timerWorker = null;
+    if (typeof Worker !== "undefined") {
+      try {
+        timerWorker = new Worker("/focus-timer-worker.js");
+        timerWorker.addEventListener("message", (event) => {
+          if (event.data?.type === "expired") {
+            endIfExpired();
+          }
+        });
+        timerWorker.postMessage({ type: "schedule", targetMs: targetLocalMs });
+      } catch {
+        timerWorker = null;
+      }
+    }
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        endIfExpired();
+      }
+    };
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+      window.clearTimeout(retryTimeoutId);
+      window.clearInterval(intervalId);
+      if (timerWorker) {
+        timerWorker.postMessage({ type: "cancel" });
+        timerWorker.terminate();
+      }
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
+  }, [
+    activeFocusSession,
+    focusClockOffsetMs,
+    handleFocusSessionCompleted,
+  ]);
+
+  useEffect(() => {
+    if (!focusCompletionNotice) {
+      return undefined;
+    }
+
+    const previousTitle = document.title;
+    document.title = `Focus Complete! – ${previousTitle}`;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [focusCompletionNotice]);
 
   useEffect(() => {
     if (!undoCompletion) {
@@ -592,6 +790,25 @@ export default function Home() {
               {reminderNotice}
             </p>
           )}
+          {focusCompletionNotice && (
+            <div
+              role="status"
+              aria-live="assertive"
+              className="fixed right-4 bottom-4 left-4 z-50 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm text-blue-800 shadow-lg sm:left-auto sm:max-w-md"
+            >
+              <div>
+                <p className="font-semibold">{focusCompletionNotice.title}</p>
+                <p className="mt-0.5">{focusCompletionNotice.body}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFocusCompletionNotice(null)}
+                className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {activeView === "deleted" ? (
             <DeletedHistory onRestore={restoreDeletedTask} />
@@ -605,7 +822,13 @@ export default function Home() {
           ) : activeView === "focus" ? (
             <>
               <WeeklyWorkInsights refreshKey={focusRefreshKey} />
-              <FocusTracker onSessionsChanged={handleFocusSessionsChanged} />
+              <FocusNotificationsSetting className="mt-6" />
+              <FocusTracker
+                onSessionsChanged={handleFocusSessionsChanged}
+                onActiveSessionChange={handleActiveFocusSessionChange}
+                onSessionCompleted={handleFocusSessionCompleted}
+                externalReloadKey={focusReloadKey}
+              />
             </>
           ) : activeView === "dashboard" ? (
             <>

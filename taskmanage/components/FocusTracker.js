@@ -6,6 +6,7 @@ import {
   MAX_FOCUS_DURATION_MINUTES,
   MIN_FOCUS_DURATION_MINUTES,
 } from "@/lib/focus-tracker";
+import { requestFocusNotificationPermission } from "@/lib/focus-alert-client";
 
 const presetDurations = [
   { minutes: 30, label: "30 minutes" },
@@ -92,13 +93,19 @@ async function requestJson(url, options = {}) {
   return data;
 }
 
-export default function FocusTracker({ onSessionsChanged }) {
+export default function FocusTracker({
+  onSessionsChanged,
+  onActiveSessionChange,
+  onSessionCompleted,
+  externalReloadKey = 0,
+}) {
   const [tracker, setTracker] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isChoosingDuration, setIsChoosingDuration] = useState(true);
   const [isCustomDuration, setIsCustomDuration] = useState(false);
@@ -131,7 +138,21 @@ export default function FocusTracker({ onSessionsChanged }) {
           throw new Error("The server returned an invalid focus session list.");
         }
 
+        const localNow = Date.now();
+        const nextOffsetMs = data.serverNow
+          ? Date.parse(data.serverNow) - localNow
+          : 0;
+        setServerClockOffsetMs(
+          Number.isFinite(nextOffsetMs) ? nextOffsetMs : 0,
+        );
         setTracker(data);
+        onActiveSessionChange?.(
+          data.activeSession ?? null,
+          Number.isFinite(nextOffsetMs) ? nextOffsetMs : 0,
+        );
+        if (data.justFinishedSession) {
+          onSessionCompleted?.(data.justFinishedSession);
+        }
         const preference = data.preferredFocusDurationMinutes;
         if (preference) {
           setSelectedDuration(preference);
@@ -143,7 +164,7 @@ export default function FocusTracker({ onSessionsChanged }) {
         } else {
           setIsChoosingDuration(true);
         }
-        setNow(Date.now());
+        setNow(localNow);
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
           return;
@@ -163,7 +184,13 @@ export default function FocusTracker({ onSessionsChanged }) {
 
     loadTracker();
     return () => controller.abort();
-  }, [reloadKey, selectedDate]);
+  }, [
+    reloadKey,
+    externalReloadKey,
+    selectedDate,
+    onActiveSessionChange,
+    onSessionCompleted,
+  ]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000);
@@ -192,8 +219,9 @@ export default function FocusTracker({ onSessionsChanged }) {
       ),
     [completedSessions],
   );
-  const remainingSeconds = getRemainingSeconds(activeSession, now);
-  const todayDate = getFocusDayRange(new Date(now)).dateKey;
+  const alignedNow = now + serverClockOffsetMs;
+  const remainingSeconds = getRemainingSeconds(activeSession, alignedNow);
+  const todayDate = getFocusDayRange(new Date(alignedNow)).dateKey;
 
   const submitAction = useCallback(
     async (payload) => {
@@ -206,6 +234,23 @@ export default function FocusTracker({ onSessionsChanged }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        const nextOffsetMs = result?.serverNow
+          ? Date.parse(result.serverNow) - Date.now()
+          : serverClockOffsetMs;
+        if (Number.isFinite(nextOffsetMs)) {
+          setServerClockOffsetMs(nextOffsetMs);
+        }
+        if (payload.action === "end") {
+          onActiveSessionChange?.(null, nextOffsetMs);
+          if (result?.ended && result?.session) {
+            onSessionCompleted?.(result.session);
+          }
+        } else if (result?.session) {
+          onActiveSessionChange?.(
+            result.session.status === "FINISHED" ? null : result.session,
+            nextOffsetMs,
+          );
+        }
         setReloadKey((current) => current + 1);
         if (payload.action !== "set-preference") {
           onSessionsChanged?.();
@@ -222,15 +267,29 @@ export default function FocusTracker({ onSessionsChanged }) {
         setIsSaving(false);
       }
     },
-    [onSessionsChanged],
+    [
+      onActiveSessionChange,
+      onSessionCompleted,
+      onSessionsChanged,
+      serverClockOffsetMs,
+    ],
   );
 
   useEffect(() => {
+    if (onActiveSessionChange) {
+      return;
+    }
     if (!activeSession || activeSession.status !== "RUNNING") {
       autoEndRequested.current = false;
       return;
     }
-    if (remainingSeconds > 0 || isSaving || autoEndRequested.current) {
+    const targetMs = activeSession.expectedCompletionAt
+      ? Date.parse(activeSession.expectedCompletionAt) + 300
+      : null;
+    const isReadyToEnd = targetMs
+      ? alignedNow >= targetMs
+      : remainingSeconds <= 0;
+    if (!isReadyToEnd || isSaving || autoEndRequested.current) {
       return;
     }
 
@@ -240,7 +299,14 @@ export default function FocusTracker({ onSessionsChanged }) {
         setReloadKey((current) => current + 1);
       }
     });
-  }, [activeSession, isSaving, remainingSeconds, submitAction]);
+  }, [
+    activeSession,
+    alignedNow,
+    isSaving,
+    onActiveSessionChange,
+    remainingSeconds,
+    submitAction,
+  ]);
 
   async function startSession() {
     const durationMinutes = isCustomDuration
@@ -258,6 +324,7 @@ export default function FocusTracker({ onSessionsChanged }) {
       return;
     }
 
+    requestFocusNotificationPermission().catch(() => {});
     const result = await submitAction({ action: "start", durationMinutes });
     if (result) {
       setIsChoosingDuration(false);
@@ -535,12 +602,13 @@ export default function FocusTracker({ onSessionsChanged }) {
                 <button
                   type="button"
                   disabled={isSaving}
-                  onClick={() =>
+                  onClick={() => {
+                    requestFocusNotificationPermission().catch(() => {});
                     submitAction({
                       action: "start",
                       durationMinutes: tracker.preferredFocusDurationMinutes,
-                    })
-                  }
+                    });
+                  }}
                   className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
                 >
                   {isSaving ? "Starting..." : "Start focus session"}
