@@ -16,7 +16,10 @@ import TaskStreakSummary from "./TaskStreakSummary";
 import RecentActivity from "./RecentActivity";
 import QuoteOfTheDay from "./QuoteOfTheDay";
 import FocusTracker from "./FocusTracker";
+import FocusNotificationsSetting from "./FocusNotificationsSetting";
 import WeeklyWorkInsights from "./WeeklyWorkInsights";
+import DeletedHistory from "./DeletedHistory";
+import { decodeVapidPublicKey } from "@/lib/push-client";
 
 const viewTitles = {
   dashboard: "Dashboard",
@@ -26,6 +29,7 @@ const viewTitles = {
   PENDING: "Pending Tasks",
   IN_PROGRESS: "In Progress",
   COMPLETED: "Completed Tasks",
+  deleted: "Deleted History",
 };
 
 const themePreferenceKey = "taskmanage-theme";
@@ -79,16 +83,6 @@ async function readTaskResponse(response, fallbackError = "The task request fail
 
 function getErrorMessage(error, fallback = "The task request failed.") {
   return error instanceof Error ? error.message : fallback;
-}
-
-function decodeVapidPublicKey(base64String) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = `${base64String}${padding}`
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
-  const rawData = window.atob(base64);
-
-  return Uint8Array.from(rawData, (character) => character.charCodeAt(0));
 }
 
 function CurrentDateTime() {
@@ -193,7 +187,20 @@ export default function Home() {
 
         const registration = await navigator.serviceWorker.getRegistration("/");
         const subscription = await registration?.pushManager.getSubscription();
-        setPushRemindersEnabled(Boolean(subscription));
+        if (!subscription) {
+          setPushRemindersEnabled(false);
+          return;
+        }
+
+        const response = await fetch(
+          `/api/push-subscriptions?endpoint=${encodeURIComponent(subscription.endpoint)}`,
+          { cache: "no-store" },
+        );
+        const settings = await readTaskResponse(
+          response,
+          "Could not read browser notification settings.",
+        );
+        setPushRemindersEnabled(settings.taskRemindersEnabled);
       } catch (error) {
         setNotificationError(
           getErrorMessage(error, "Could not read browser notification settings."),
@@ -377,7 +384,12 @@ export default function Home() {
 
   async function deleteTask(id) {
     const task = tasks.find((item) => item.id === id);
-    if (!task || !window.confirm(`Delete "${task.title}"? This cannot be undone.`)) {
+    if (
+      !task ||
+      !window.confirm(
+        `Move "${task.title}" to Deleted History? It will be permanently removed after 24 hours.`,
+      )
+    ) {
       return;
     }
 
@@ -399,6 +411,13 @@ export default function Home() {
     } finally {
       setIsBusy(false);
     }
+  }
+
+  function restoreDeletedTask(task) {
+    setTasks((currentTasks) => [
+      task,
+      ...currentTasks.filter((currentTask) => currentTask.id !== task.id),
+    ]);
   }
 
   async function updatePushReminders(event) {
@@ -440,7 +459,10 @@ export default function Home() {
         const response = await fetch("/api/push-subscriptions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(subscription.toJSON()),
+          body: JSON.stringify({
+            channel: "tasks",
+            subscription: subscription.toJSON(),
+          }),
         });
         await readTaskResponse(response, "Could not enable browser notifications.");
         setPushRemindersEnabled(true);
@@ -451,12 +473,18 @@ export default function Home() {
           const response = await fetch("/api/push-subscriptions", {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ endpoint: subscription.endpoint }),
+            body: JSON.stringify({
+              endpoint: subscription.endpoint,
+              channel: "tasks",
+            }),
           });
-          if (!response.ok) {
-            await readTaskResponse(response, "Could not disable browser notifications.");
+          const result = await readTaskResponse(
+            response,
+            "Could not disable browser notifications.",
+          );
+          if (!result.retained) {
+            await subscription.unsubscribe();
           }
-          await subscription.unsubscribe();
         }
         setPushRemindersEnabled(false);
       }
@@ -565,7 +593,9 @@ export default function Home() {
             </p>
           )}
 
-          {activeView === "calendar" ? (
+          {activeView === "deleted" ? (
+            <DeletedHistory onRestore={restoreDeletedTask} />
+          ) : activeView === "calendar" ? (
             <CalendarView
               tasks={tasks}
               isLoading={isLoading}
@@ -634,7 +664,7 @@ export default function Home() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h2 id="push-reminders-heading" className="font-semibold text-slate-900">
-                      Browser notifications
+                      Task reminders
                     </h2>
                     <p className="mt-1 text-sm text-slate-600">
                       Get a notification around 9:00 a.m. IST, one day before an unfinished
@@ -651,7 +681,7 @@ export default function Home() {
                       onChange={updatePushReminders}
                       disabled={isLoadingNotifications || isSavingNotifications}
                       className="size-5 accent-blue-600"
-                      aria-label="Enable browser notifications"
+                      aria-label="Enable task reminder notifications"
                     />
                   </label>
                 </div>
@@ -668,6 +698,8 @@ export default function Home() {
                   iPad, add TaskManage to your Home Screen first.
                 </p>
               </section>
+
+              <FocusNotificationsSetting />
 
               <RecentActivity refreshKey={activityRefreshKey} />
             </>
@@ -686,7 +718,8 @@ export default function Home() {
 
           {activeView !== "calendar" &&
             activeView !== "dashboard" &&
-            activeView !== "focus" && (
+            activeView !== "focus" &&
+            activeView !== "deleted" && (
           <section aria-labelledby="task-list-heading" className="mt-9">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -744,6 +777,7 @@ export default function Home() {
               onSave={updateTask}
               onDelete={deleteTask}
               onToggleComplete={toggleTaskCompletion}
+              showCelebrationForTaskId={recentlyCompletedTaskId}
             />
           </section>
           )}

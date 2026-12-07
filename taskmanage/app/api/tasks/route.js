@@ -22,7 +22,7 @@ export async function GET() {
   }
 
   const tasks = await prisma.task.findMany({
-    where: { userId },
+    where: { userId, deletedAt: null },
     orderBy: { createdAt: "desc" },
     select: taskSelection,
   });

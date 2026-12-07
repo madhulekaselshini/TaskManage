@@ -13,6 +13,7 @@ export default function TaskList({
   onSave,
   onDelete,
   onToggleComplete,
+  showCelebrationForTaskId,
 }) {
   if (isLoading) {
     return (
@@ -72,6 +73,7 @@ export default function TaskList({
           onSave={onSave}
           onDelete={onDelete}
           onToggleComplete={onToggleComplete}
+          showCelebration={showCelebrationForTaskId === task.id}
         />
       ))}
     </div>

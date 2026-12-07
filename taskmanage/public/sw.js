@@ -9,6 +9,8 @@ self.addEventListener("push", (event) => {
       body: payload.body,
       icon: "/icon.svg",
       badge: "/icon.svg",
+      tag: payload.tag,
+      renotify: false,
       data: { url: payload.url || "/" },
     }),
   );

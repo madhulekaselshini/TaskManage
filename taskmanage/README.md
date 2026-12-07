@@ -47,6 +47,14 @@ need a due date. Apply the checked-in database migration with `npm run db:migrat
 before deploying this feature. Use the checkbox on a task to mark it complete;
 the Undo action restores its prior status and removes its pending next occurrence.
 
+## Deleted History
+
+Deleting a task moves it out of the active task list and into Deleted History.
+It can be restored for 24 hours from its deletion timestamp or permanently
+deleted immediately. Expired tasks are hidden and cannot be restored; the
+scheduled task-reminder job also permanently removes expired rows daily, even
+when their owners do not open the app.
+
 ## Calendar
 
 The Calendar page displays tasks with due dates in a month grid. Use the month
@@ -95,9 +103,11 @@ reopening, deletion, and recurring-task scheduling. Each entry shows how long
 ago it happened (for example, “Completed 15 mins ago”). Activity tracking starts
 when its database migration is deployed; earlier actions are not backfilled.
 
-## Browser push reminders
+## Browser push notifications
 
-Users can enable browser push notifications from the dashboard. The scheduled Vercel function targets 9:00 a.m. India Standard Time (IST) each day and notifies subscribed browsers about unfinished tasks due the next day. On Vercel Hobby, the actual run may be delayed within the scheduled hour. If a user creates or changes an unfinished task to be due tomorrow during or after the reminder window, the app sends that reminder immediately instead. Email, a custom sending domain, and Resend are not required.
+Task reminders and Focus session completion alerts have separate controls and can share one browser subscription. Task reminders are sent by the existing daily Vercel cron at 9:00 a.m. India Standard Time (IST), for unfinished tasks due the next day. If a user creates or changes an unfinished task to be due tomorrow during or after the reminder window, the app sends that reminder immediately instead.
+
+Focus completion alerts are checked by a protected API endpoint every five minutes through the GitHub Actions workflow at `.github/workflows/focus-notifications.yml`. This avoids using a daily-only Vercel Hobby cron for a time-sensitive feature. The worker processes up to ten due sessions per run; a large simultaneous backlog may take later runs to drain. Delivery is approximate: a focus alert will normally be queued within about five minutes after the scheduled end, but GitHub may delay or drop scheduled workflow runs during high load, and push services or devices can add further delay. A successful response from a push service means it accepted the notification; it does not prove that the browser or operating system displayed it. Vercel Hobby cron is limited to once daily with up to 59 minutes of scheduling variance; Vercel Pro supports per-minute schedules. See [Vercel Cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing) and [GitHub scheduled workflows](https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#schedule).
 
 To enable reminders in production:
 
@@ -118,17 +128,22 @@ To enable reminders in production:
      node -p "require('node:crypto').randomBytes(32).toString('hex')"
      ```
 
-3. Before deploying the reminder code, apply the database migration against the production database:
+3. Before deploying the notification code, apply the database migration against the production database:
 
    ```powershell
    npm run db:migrate
    ```
 
-   Run this from the `taskmanage` directory with `DATABASE_URL` set to the production Supabase Session Pooler URI. Keep the URI and all reminder secrets private.
-4. Deploy the application to Vercel. The checked-in `vercel.json` schedules the protected reminder endpoint daily at 03:30 UTC (targeting 9:00 a.m. IST).
-5. Redeploy after setting environment variables. Sign in, turn on **Browser notifications** on the dashboard, and allow notification permission when prompted. Create or edit an unfinished task with a due date.
+   Run this from the `taskmanage` directory with `DATABASE_URL` set to the production Supabase Session Pooler URI. Keep the URI and all notification secrets private.
+4. Deploy the application to Vercel. The checked-in `vercel.json` continues to schedule only the daily task-reminder endpoint.
+5. In the GitHub repository settings, add Actions secrets:
+   - `FOCUS_NOTIFICATION_CRON_URL` — the deployed URL ending in `/api/cron/focus-notifications`
+   - `CRON_SECRET` — the same value configured in Vercel
 
-Notifications require a supported browser and user permission. On iPhone or iPad, users must add the website to their Home Screen before enabling push notifications. The app uses its service worker to display notifications while the site is closed. `NEXT_PUBLIC_VAPID_PUBLIC_KEY` must be available when Next.js builds the app.
+   Ensure Actions are enabled and this workflow is present on the repository's default branch. Use **Actions → Focus session notifications → Run workflow** once to verify the protected endpoint responds.
+6. Redeploy after setting environment variables. Sign in and enable **Browser notifications** for task reminders and/or **Focus session notifications** on the dashboard. Allow notification permission when prompted.
+
+Notifications require a supported browser, HTTPS, and user permission. Permission is requested only when the user turns a notification setting on. A denied permission must be changed in the browser's site settings. On iPhone or iPad, users must add the website to their Home Screen before enabling push notifications. The service worker displays alerts while the site is closed. `NEXT_PUBLIC_VAPID_PUBLIC_KEY` must be available when Next.js builds the app. A notification marked sent means a push service accepted it, not that a device displayed it.
 
 ---
 

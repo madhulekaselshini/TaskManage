@@ -50,38 +50,43 @@ model User {
 }
 
 model Task {
-  id              String       @id @default(cuid())
-  title           String
-  description     String?
-  status          TaskStatus   @default(PENDING)
-  priority        TaskPriority @default(MEDIUM)
-  frequency       TaskFrequency @default(NONE)
-  dueDate         DateTime?    @db.Date
-  reminderSentFor DateTime?    @db.Date
-  completedAt     DateTime?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  userId          String
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  recurrenceParentId String?
-  recurrenceParent   Task?        @relation("TaskOccurrences", fields: [recurrenceParentId], references: [id], onDelete: SetNull)
-  recurrenceOccurrences Task[]    @relation("TaskOccurrences")
+  id                    String        @id @default(cuid())
+  title                 String
+  description           String?
+  status                TaskStatus    @default(PENDING)
+  priority              TaskPriority  @default(MEDIUM)
+  frequency             TaskFrequency @default(NONE)
+  dueDate               DateTime?     @db.Date
+  reminderSentFor       DateTime?     @db.Date
+  completedAt           DateTime?
+  deletedAt             DateTime?     @db.Timestamp(3)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  userId                String
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recurrenceParentId    String?
+  recurrenceParent      Task?         @relation("TaskOccurrences", fields: [recurrenceParentId], references: [id], onDelete: SetNull)
+  recurrenceOccurrences Task[]        @relation("TaskOccurrences")
 
   @@index([userId, status])
   @@index([userId, dueDate])
   @@index([dueDate, status, reminderSentFor])
   @@index([recurrenceParentId])
+  @@index([deletedAt])
+  @@index([userId, deletedAt])
 }
 
 model PushSubscription {
-  id        String   @id @default(cuid())
-  endpoint  String   @unique
-  p256dh    String
-  auth      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                        String   @id @default(cuid())
+  endpoint                  String   @unique
+  p256dh                    String
+  auth                      String
+  taskRemindersEnabled      Boolean  @default(true)
+  focusNotificationsEnabled Boolean  @default(false)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+  userId                    String
+  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -108,22 +113,37 @@ enum FocusSessionSource {
   MANUAL
 }
 
+enum FocusNotificationStatus {
+  NOT_SCHEDULED
+  PENDING
+  PROCESSING
+  SENT
+  CANCELED
+  FAILED
+}
+
 model FocusSession {
-  id                     String             @id @default(cuid())
-  startedAt              DateTime           @default(now())
+  id                     String                  @id @default(cuid())
+  startedAt              DateTime                @default(now())
   endedAt                DateTime?
   plannedDurationMinutes Int
-  elapsedSeconds         Int                @default(0)
+  elapsedSeconds         Int                     @default(0)
   activeSegmentStartedAt DateTime?
-  status                 FocusSessionStatus @default(RUNNING)
-  source                 FocusSessionSource @default(TIMER)
-  manualDate             DateTime?           @db.Date
-  isCompleted            Boolean            @default(false)
-  createdAt              DateTime           @default(now())
+  expectedCompletionAt   DateTime?
+  status                 FocusSessionStatus      @default(RUNNING)
+  notificationStatus     FocusNotificationStatus @default(NOT_SCHEDULED)
+  notificationSentAt     DateTime?
+  notificationClaimedAt  DateTime?
+  notificationAttempts   Int                     @default(0)
+  source                 FocusSessionSource      @default(TIMER)
+  manualDate             DateTime?               @db.Date
+  isCompleted            Boolean                 @default(false)
+  createdAt              DateTime                @default(now())
   userId                 String
-  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, startedAt])
   @@index([userId, status])
   @@index([userId, manualDate])
+  @@index([notificationStatus, expectedCompletionAt])
 }

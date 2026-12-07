@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getDeletedTaskCutoff } from "@/lib/deleted-task-retention";
 import { sendTaskPushReminder } from "@/lib/push-reminders";
 import { getReminderDueDate } from "@/lib/task-reminders";
 
@@ -15,6 +16,10 @@ export async function GET(request) {
     return Response.json({ error: "Unauthorized." }, { status: 401 });
   }
 
+  const expiredTasks = await prisma.task.deleteMany({
+    where: { deletedAt: { lte: getDeletedTaskCutoff() } },
+  });
+
   const vapidPublicKey = process.env.VAPID_PUBLIC_KEY;
   const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
   const vapidSubject = process.env.VAPID_SUBJECT;
@@ -29,7 +34,11 @@ export async function GET(request) {
       dueDate,
       reminderSentFor: null,
       status: { in: reminderStatuses },
-      user: { is: { pushSubscriptions: { some: {} } } },
+      user: {
+        is: {
+          pushSubscriptions: { some: { taskRemindersEnabled: true } },
+        },
+      },
     },
     select: {
       id: true,
@@ -64,8 +73,16 @@ export async function GET(request) {
   }
 
   if (failed > 0) {
-    return Response.json({ dueDate: targetDate, sent, failed }, { status: 500 });
+    return Response.json(
+      { dueDate: targetDate, sent, failed, expiredDeletedTasks: expiredTasks.count },
+      { status: 500 },
+    );
   }
 
-  return Response.json({ dueDate: targetDate, sent, failed });
+  return Response.json({
+    dueDate: targetDate,
+    sent,
+    failed,
+    expiredDeletedTasks: expiredTasks.count,
+  });
 }

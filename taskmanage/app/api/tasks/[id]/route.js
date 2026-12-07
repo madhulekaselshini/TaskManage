@@ -24,7 +24,7 @@ export async function GET(_request, { params }) {
 
   const { id } = await params;
   const task = await prisma.task.findFirst({
-    where: { id, userId },
+    where: { id, userId, deletedAt: null },
     select: taskSelection,
   });
 
@@ -53,13 +53,13 @@ export async function PATCH(request, { params }) {
   }
 
   const existingTask = await prisma.task.findFirst({
-    where: { id, userId },
+    where: { id, userId, deletedAt: null },
     select: {
       dueDate: true,
       status: true,
       frequency: true,
       recurrenceOccurrences: {
-        where: { status: "PENDING" },
+        where: { status: "PENDING", deletedAt: null },
         take: 1,
         select: { id: true },
       },
@@ -102,6 +102,7 @@ export async function PATCH(request, { params }) {
       where: {
         id,
         userId,
+        deletedAt: null,
         ...(createsNextOccurrence ? { status: existingTask.status } : {}),
       },
       data: {
@@ -115,7 +116,7 @@ export async function PATCH(request, { params }) {
     if (result.count === 0) {
       return {
         task: await transaction.task.findFirst({
-          where: { id, userId },
+          where: { id, userId, deletedAt: null },
           select: taskSelection,
         }),
         nextTask: null,
@@ -132,6 +133,7 @@ export async function PATCH(request, { params }) {
           recurrenceParentId: id,
           userId,
           status: "PENDING",
+          deletedAt: null,
         },
       });
       if (deletion.count > 0) {
@@ -140,7 +142,7 @@ export async function PATCH(request, { params }) {
     }
 
     const completedTask = await transaction.task.findFirst({
-      where: { id, userId },
+      where: { id, userId, deletedAt: null },
       select: taskSelection,
     });
 
@@ -171,7 +173,11 @@ export async function PATCH(request, { params }) {
         status: "PENDING",
         priority: completedTask.priority,
         frequency: completedTask.frequency,
-        dueDate: getNextTaskDueDate(completedTask.frequency),
+        dueDate: getNextTaskDueDate(
+          completedTask.frequency,
+          completedTask.dueDate,
+          completedTask.completedAt,
+        ),
         recurrenceParentId: completedTask.id,
         userId,
       },
@@ -227,14 +233,18 @@ export async function DELETE(_request, { params }) {
   const { id } = await params;
   const deletedTask = await prisma.$transaction(async (transaction) => {
     const task = await transaction.task.findFirst({
-      where: { id, userId },
+      where: { id, userId, deletedAt: null },
       select: { title: true },
     });
     if (!task) {
       return null;
     }
 
-    const result = await transaction.task.deleteMany({ where: { id, userId } });
+    const deletedAt = new Date();
+    const result = await transaction.task.updateMany({
+      where: { id, userId, deletedAt: null },
+      data: { deletedAt },
+    });
     if (result.count === 0) {
       return null;
     }

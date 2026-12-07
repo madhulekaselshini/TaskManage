@@ -7,7 +7,7 @@ import {
 
 export async function sendTaskPushReminder({ taskId, userId, title, dueDate }) {
   const subscriptions = await prisma.pushSubscription.findMany({
-    where: { userId },
+    where: { userId, taskRemindersEnabled: true },
     select: { id: true, endpoint: true, p256dh: true, auth: true },
   });
   if (subscriptions.length === 0) {

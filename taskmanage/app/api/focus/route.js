@@ -7,6 +7,10 @@ import {
   hasFocusSessionExpired,
   validateFocusAction,
 } from "@/lib/focus-tracker";
+import {
+  getFocusExpectedCompletionAt,
+  getFocusResumeSchedule,
+} from "@/lib/focus-notifications";
 import { getTaskUserId, readJsonBody } from "@/lib/task-api";
 
 const activeStatuses = ["RUNNING", "PAUSED"];
@@ -18,6 +22,7 @@ const focusSessionSelection = {
   plannedDurationMinutes: true,
   elapsedSeconds: true,
   activeSegmentStartedAt: true,
+  expectedCompletionAt: true,
   status: true,
   source: true,
   isCompleted: true,
@@ -31,6 +36,8 @@ function toFocusSessionResponse(session) {
     manualDate: session.manualDate?.toISOString().slice(0, 10) ?? null,
     activeSegmentStartedAt:
       session.activeSegmentStartedAt?.toISOString() ?? null,
+    expectedCompletionAt:
+      session.expectedCompletionAt?.toISOString() ?? null,
   };
 }
 
@@ -220,12 +227,22 @@ export async function POST(request) {
         return null;
       }
 
+      const hasFocusNotifications = await transaction.pushSubscription.findFirst({
+        where: { userId, focusNotificationsEnabled: true },
+        select: { id: true },
+      });
+
       return transaction.focusSession.create({
         data: {
           userId,
           startedAt: now,
           activeSegmentStartedAt: now,
           plannedDurationMinutes: validation.data.durationMinutes,
+          expectedCompletionAt: getFocusExpectedCompletionAt(
+            now,
+            validation.data.durationMinutes,
+          ),
+          notificationStatus: hasFocusNotifications ? "PENDING" : "NOT_SCHEDULED",
         },
         select: focusSessionSelection,
       });
@@ -277,6 +294,8 @@ export async function POST(request) {
         status: "PAUSED",
         elapsedSeconds: getElapsedFocusSeconds(session, now),
         activeSegmentStartedAt: null,
+        expectedCompletionAt: null,
+        notificationStatus: "CANCELED",
       },
       select: focusSessionSelection,
     });
@@ -292,13 +311,22 @@ export async function POST(request) {
       );
     }
 
-    const updatedSession = await prisma.focusSession.update({
-      where: { id: session.id },
-      data: {
-        status: "RUNNING",
-        activeSegmentStartedAt: now,
-      },
-      select: focusSessionSelection,
+    const updatedSession = await prisma.$transaction(async (transaction) => {
+      const hasFocusNotifications =
+        await transaction.pushSubscription.findFirst({
+          where: { userId, focusNotificationsEnabled: true },
+          select: { id: true },
+        });
+
+      return transaction.focusSession.update({
+        where: { id: session.id },
+        data: {
+          status: "RUNNING",
+          activeSegmentStartedAt: now,
+          ...getFocusResumeSchedule(session, now, Boolean(hasFocusNotifications)),
+        },
+        select: focusSessionSelection,
+      });
     });
 
     return Response.json({ session: toFocusSessionResponse(updatedSession) });
@@ -316,6 +344,8 @@ export async function POST(request) {
       endedAt,
       elapsedSeconds,
       activeSegmentStartedAt: null,
+      expectedCompletionAt: null,
+      notificationStatus: "CANCELED",
     },
     select: focusSessionSelection,
   });

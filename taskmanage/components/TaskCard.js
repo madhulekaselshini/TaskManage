@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import TaskForm from "./TaskForm";
 
 const statusLabels = {
@@ -34,9 +34,9 @@ export default function TaskCard({
   onDelete,
   onToggleComplete,
   isBusy,
+  showCelebration,
 }) {
   const [isEditing, setIsEditing] = useState(false);
-  const [showCelebration, setShowCelebration] = useState(false);
   const isOverdue =
     task.dueDate && task.dueDate < today && task.status !== "COMPLETED";
   const formattedDueDate = task.dueDate
@@ -54,19 +54,8 @@ export default function TaskCard({
     }
   }
 
-  useEffect(() => {
-    if (!showCelebration) {
-      return undefined;
-    }
-
-    const timeout = window.setTimeout(() => setShowCelebration(false), 900);
-    return () => window.clearTimeout(timeout);
-  }, [showCelebration]);
-
   async function toggleCompletion() {
-    const isCompleting = task.status !== "COMPLETED";
-    const saved = await onToggleComplete(task);
-    setShowCelebration(Boolean(saved && isCompleting));
+    await onToggleComplete(task);
   }
 
   if (isEditing) {

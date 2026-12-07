@@ -1,0 +1,30 @@
+name: Focus session notifications
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: focus-session-notification-delivery
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Invoke the protected focus notification worker
+        env:
+          FOCUS_NOTIFICATION_CRON_URL: ${{ secrets.FOCUS_NOTIFICATION_CRON_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [[ -z "$FOCUS_NOTIFICATION_CRON_URL" || -z "$CRON_SECRET" ]]; then
+            echo "Configure FOCUS_NOTIFICATION_CRON_URL and CRON_SECRET repository secrets."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 50 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$FOCUS_NOTIFICATION_CRON_URL"

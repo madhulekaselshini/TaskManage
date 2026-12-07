@@ -6,6 +6,7 @@ const navigationItems = [
   { id: "PENDING", label: "Pending" },
   { id: "IN_PROGRESS", label: "In Progress" },
   { id: "COMPLETED", label: "Completed" },
+  { id: "deleted", label: "Deleted History" },
 ];
 
 export default function Sidebar({ activeView, onNavigate }) {
