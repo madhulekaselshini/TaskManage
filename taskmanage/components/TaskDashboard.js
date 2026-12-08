@@ -23,6 +23,8 @@ import DeletedHistory from "./DeletedHistory";
 import { decodeVapidPublicKey } from "@/lib/push-client";
 import { notifyFocusSessionCompleted } from "@/lib/focus-alert-client";
 import { buildFocusCompletionNotification } from "@/lib/focus-notifications";
+import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
+import { getLocalDateKey } from "@/lib/weekly-work";
 
 const viewTitles = {
   dashboard: "Dashboard",
@@ -61,10 +63,6 @@ function saveThemePreference(isDarkMode) {
   themePreferenceListeners.forEach((listener) => listener());
 }
 
-function getTodayValue() {
-  return new Date().toISOString().slice(0, 10);
-}
-
 async function readTaskResponse(response, fallbackError = "The task request failed.") {
   let data;
   try {
@@ -88,29 +86,28 @@ function getErrorMessage(error, fallback = "The task request failed.") {
   return error instanceof Error ? error.message : fallback;
 }
 
-function CurrentDateTime() {
-  const [currentTime, setCurrentTime] = useState(() => new Date());
-
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setCurrentTime(new Date());
-    }, 15_000);
-
-    return () => window.clearInterval(interval);
-  }, []);
-
-  const formattedDateTime = currentTime.toLocaleString(undefined, {
+function CurrentDateTime({ currentTime, timeZone }) {
+  const formattedDateTime = new Intl.DateTimeFormat(undefined, {
+    timeZone,
     weekday: "short",
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  });
+  }).format(currentTime);
+
+  if (!isTimeZoneReady) {
+    return (
+      <main className="mx-auto w-full max-w-5xl px-4 py-12 text-center text-sm text-slate-600">
+        Loading your time zone...
+      </main>
+    );
+  }
 
   return (
     <time
       dateTime={currentTime.toISOString()}
-      aria-label={`Current local date and time: ${formattedDateTime}`}
+      aria-label={`Current date and time in ${timeZone}: ${formattedDateTime}`}
       className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm sm:self-auto"
     >
       <svg
@@ -160,7 +157,10 @@ export default function Home() {
   const [isLoadingNotifications, setIsLoadingNotifications] = useState(true);
   const [isSavingNotifications, setIsSavingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState("");
-  const today = getTodayValue();
+  const [timeZone, setTimeZone] = useState(DEFAULT_TIME_ZONE);
+  const [isTimeZoneReady, setIsTimeZoneReady] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+  const today = getLocalDateKey(currentTime, timeZone) ?? "";
   const handleFocusSessionsChanged = useCallback(() => {
     setFocusRefreshKey((current) => current + 1);
   }, []);
@@ -190,6 +190,58 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+
+    async function initializeTimeZone() {
+      const detectedTimeZone =
+        Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIME_ZONE;
+
+      try {
+        const response = await fetch("/api/user/time-zone", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeZone: detectedTimeZone }),
+        });
+        const data = await readTaskResponse(
+          response,
+          "Could not save your time zone.",
+        );
+        if (active) {
+          setTimeZone(data.timeZone || detectedTimeZone);
+        }
+      } catch (error) {
+        if (active) {
+          setTimeZone(DEFAULT_TIME_ZONE);
+          setActionError(
+            getErrorMessage(error, "Could not save your time zone. Using UTC."),
+          );
+        }
+      } finally {
+        if (active) {
+          setIsTimeZoneReady(true);
+        }
+      }
+    }
+
+    initializeTimeZone();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(
+      () => setCurrentTime(new Date()),
+      15_000,
+    );
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
+    if (!isTimeZoneReady) {
+      return undefined;
+    }
+
     const controller = new AbortController();
 
     async function loadActiveFocusSession() {
@@ -219,7 +271,11 @@ export default function Home() {
 
     loadActiveFocusSession();
     return () => controller.abort();
-  }, [handleActiveFocusSessionChange, handleFocusSessionCompleted]);
+  }, [
+    isTimeZoneReady,
+    handleActiveFocusSessionChange,
+    handleFocusSessionCompleted,
+  ]);
 
   useEffect(() => {
     if (
@@ -412,6 +468,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!isTimeZoneReady) {
+      return undefined;
+    }
+
     const controller = new AbortController();
 
     async function loadTasks() {
@@ -420,6 +480,7 @@ export default function Home() {
 
       try {
         const response = await fetch("/api/tasks", {
+          cache: "no-store",
           signal: controller.signal,
         });
         const data = await readTaskResponse(response);
@@ -443,7 +504,7 @@ export default function Home() {
 
     loadTasks();
     return () => controller.abort();
-  }, [reloadVersion]);
+  }, [reloadVersion, isTimeZoneReady]);
 
   const taskCounts = useMemo(
     () => ({
@@ -612,10 +673,15 @@ export default function Home() {
   }
 
   function restoreDeletedTask(task) {
-    setTasks((currentTasks) => [
-      task,
-      ...currentTasks.filter((currentTask) => currentTask.id !== task.id),
-    ]);
+    setTasks((currentTasks) =>
+      [...currentTasks.filter((currentTask) => currentTask.id !== task.id), task]
+        .sort(
+          (firstTask, secondTask) =>
+            new Date(secondTask.createdAt).getTime() -
+            new Date(firstTask.createdAt).getTime(),
+        ),
+    );
+    setActivityRefreshKey((currentVersion) => currentVersion + 1);
   }
 
   async function updatePushReminders(event) {
@@ -762,7 +828,9 @@ export default function Home() {
                 </button>
               </div>
             )}
-            {activeView === "all" && <CurrentDateTime />}
+            {activeView === "all" && (
+              <CurrentDateTime currentTime={currentTime} timeZone={timeZone} />
+            )}
           </header>
 
           {actionError && (
@@ -770,9 +838,9 @@ export default function Home() {
               {actionError}
             </p>
           )}
-          {actionNotice && (
+          {(actionNotice || undoCompletion) && (
             <div role="status" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
-              <span>{actionNotice}</span>
+              {actionNotice && <span>{actionNotice}</span>}
               {undoCompletion && (
                 <button
                   type="button"
@@ -811,19 +879,21 @@ export default function Home() {
           )}
 
           {activeView === "deleted" ? (
-            <DeletedHistory onRestore={restoreDeletedTask} />
+            <DeletedHistory onRestore={restoreDeletedTask} timeZone={timeZone} />
           ) : activeView === "calendar" ? (
             <CalendarView
               tasks={tasks}
               isLoading={isLoading}
               loadError={loadError}
               onRetry={() => setReloadVersion((version) => version + 1)}
+              timeZone={timeZone}
             />
           ) : activeView === "focus" ? (
             <>
-              <WeeklyWorkInsights refreshKey={focusRefreshKey} />
+              <WeeklyWorkInsights refreshKey={focusRefreshKey} timeZone={timeZone} />
               <FocusNotificationsSetting className="mt-6" />
               <FocusTracker
+                timeZone={timeZone}
                 onSessionsChanged={handleFocusSessionsChanged}
                 onActiveSessionChange={handleActiveFocusSessionChange}
                 onSessionCompleted={handleFocusSessionCompleted}
@@ -832,8 +902,8 @@ export default function Home() {
             </>
           ) : activeView === "dashboard" ? (
             <>
-              <QuoteOfTheDay />
-              <WeeklyWorkInsights refreshKey={focusRefreshKey} />
+              <QuoteOfTheDay timeZone={timeZone} />
+              <WeeklyWorkInsights refreshKey={focusRefreshKey} timeZone={timeZone} />
 
               <section aria-label="Task statistics" className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard label="Total tasks" value={taskCounts.total} accent="text-slate-900" />
@@ -878,7 +948,7 @@ export default function Home() {
                 )}
               </section>
 
-              <TaskStreakSummary tasks={tasks} />
+              <TaskStreakSummary tasks={tasks} timeZone={timeZone} />
 
               <section
                 aria-labelledby="push-reminders-heading"
@@ -924,7 +994,7 @@ export default function Home() {
 
               <FocusNotificationsSetting />
 
-              <RecentActivity refreshKey={activityRefreshKey} />
+              <RecentActivity refreshKey={activityRefreshKey} timeZone={timeZone} />
             </>
           ) : (
             <section aria-labelledby="create-task-heading" className="mt-8">
@@ -947,7 +1017,7 @@ export default function Home() {
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 id="task-list-heading" className="text-xl font-semibold text-slate-900">
-                  {activeView === "dashboard" ? "Recent tasks" : viewTitles[activeView]}
+                  {viewTitles[activeView]}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
                   {visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}

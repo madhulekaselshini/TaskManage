@@ -1,19 +1,13 @@
-import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isValidPushSubscription } from "@/lib/task-reminders";
-import { readJsonBody } from "@/lib/task-api";
-
-async function getUserId() {
-  const session = await auth();
-  return typeof session?.user?.id === "string" ? session.user.id : null;
-}
+import { getTaskUserId, readJsonBody } from "@/lib/task-api";
 
 function getChannel(value) {
   return value === "focus" ? "focus" : value === undefined || value === "tasks" ? "tasks" : null;
 }
 
 export async function GET(request) {
-  const userId = await getUserId();
+  const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to check notification settings." }, { status: 401 });
   }
@@ -41,7 +35,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const userId = await getUserId();
+  const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to enable notifications." }, { status: 401 });
   }
@@ -104,7 +98,7 @@ export async function POST(request) {
 }
 
 export async function DELETE(request) {
-  const userId = await getUserId();
+  const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to disable notifications." }, { status: 401 });
   }

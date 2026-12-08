@@ -1,5 +1,6 @@
-const focusTimeZone = "Asia/Kolkata";
-const focusUtcOffsetMinutes = 330;
+import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
+import { getLocalDateKey, getLocalDateRange } from "@/lib/weekly-work";
+
 export const MIN_FOCUS_DURATION_MINUTES = 5;
 export const MAX_FOCUS_DURATION_MINUTES = 240;
 
@@ -11,51 +12,25 @@ export function validateFocusDuration(value) {
   );
 }
 
-export function getFocusDayRange(now = new Date()) {
-  const dateParts = new Intl.DateTimeFormat("en-US", {
-    timeZone: focusTimeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const parts = Object.fromEntries(
-    dateParts.map(({ type, value }) => [type, value]),
-  );
-  const dateKey = `${parts.year}-${parts.month}-${parts.day}`;
-  return getFocusDayRangeForDate(dateKey);
+export function getFocusDayRange(now = new Date(), timeZone = DEFAULT_TIME_ZONE) {
+  const dateKey = getLocalDateKey(now, timeZone);
+  return dateKey ? getFocusDayRangeForDate(dateKey, timeZone) : null;
 }
 
-export function getFocusDayRangeForDate(dateKey) {
-  if (typeof dateKey !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-    return null;
-  }
-
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const utcDate = new Date(Date.UTC(year, month - 1, day));
-  if (
-    Number.isNaN(utcDate.getTime()) ||
-    utcDate.toISOString().slice(0, 10) !== dateKey
-  ) {
-    return null;
-  }
-
-  const start = new Date(
-    Date.UTC(year, month - 1, day) - focusUtcOffsetMinutes * 60 * 1000,
-  );
-
-  return {
-    dateKey,
-    start,
-    end: new Date(start.getTime() + 24 * 60 * 60 * 1000),
-  };
+export function getFocusDayRangeForDate(dateKey, timeZone = DEFAULT_TIME_ZONE) {
+  return getLocalDateRange(dateKey, timeZone);
 }
 
-export function validateManualFocusDate(dateKey, now = new Date()) {
-  const dayRange = getFocusDayRangeForDate(dateKey);
+export function validateManualFocusDate(
+  dateKey,
+  now = new Date(),
+  timeZone = DEFAULT_TIME_ZONE,
+) {
+  const dayRange = getFocusDayRangeForDate(dateKey, timeZone);
   if (!dayRange) {
     return { error: "Enter a valid work date." };
   }
-  if (dayRange.dateKey > getFocusDayRange(now).dateKey) {
+  if (dayRange.dateKey > getFocusDayRange(now, timeZone).dateKey) {
     return { error: "A manual session cannot be dated in the future." };
   }
 
@@ -109,7 +84,11 @@ export function getFocusSessionEndTime(session) {
   );
 }
 
-export function validateFocusAction(input) {
+export function validateFocusAction(
+  input,
+  timeZone = DEFAULT_TIME_ZONE,
+  now = new Date(),
+) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { error: "Focus tracker data must be an object." };
   }
@@ -141,7 +120,7 @@ export function validateFocusAction(input) {
   }
 
   if (action === "add-manual-block") {
-    const dateValidation = validateManualFocusDate(input.date);
+    const dateValidation = validateManualFocusDate(input.date, now, timeZone);
     if (dateValidation.error) {
       return dateValidation;
     }

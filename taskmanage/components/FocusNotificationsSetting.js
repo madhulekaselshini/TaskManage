@@ -30,11 +30,7 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
   const [enabled, setEnabled] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [permissionState, setPermissionState] = useState(() =>
-    typeof window !== "undefined" && "Notification" in window
-      ? Notification.permission
-      : "unsupported",
-  );
+  const [permissionState, setPermissionState] = useState("checking");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const hasVapidPublicKey = Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
@@ -44,10 +40,15 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
 
     async function loadSetting() {
       try {
+        const hasNotificationApi =
+          typeof window !== "undefined" && "Notification" in window;
+        if (active) {
+          setPermissionState(
+            hasNotificationApi ? Notification.permission : "unsupported",
+          );
+        }
         const hasGrantedPermission =
-          typeof window !== "undefined" &&
-          "Notification" in window &&
-          Notification.permission === "granted";
+          hasNotificationApi && Notification.permission === "granted";
 
         if ("serviceWorker" in navigator && "PushManager" in window) {
           const registration = await navigator.serviceWorker.getRegistration("/");
@@ -96,6 +97,9 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
     function handlePreferenceChange(event) {
       if (active && typeof event.detail?.enabled === "boolean") {
         setEnabled(event.detail.enabled);
+        if (typeof window !== "undefined" && "Notification" in window) {
+          setPermissionState(Notification.permission);
+        }
       }
     }
     window.addEventListener(
@@ -296,13 +300,15 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
       <p className="mt-2 text-xs text-slate-500">
         Browser permission:{" "}
         <span className="font-semibold text-slate-700">
-          {permissionState === "granted"
-            ? "Allowed"
-            : permissionState === "denied"
-              ? "Blocked (enable in browser site settings)"
-              : permissionState === "default"
-                ? "Not granted yet"
-                : "Unsupported"}
+          {permissionState === "checking"
+            ? "Checking..."
+            : permissionState === "granted"
+              ? "Allowed"
+              : permissionState === "denied"
+                ? "Blocked (enable in browser site settings)"
+                : permissionState === "default"
+                  ? "Not granted yet"
+                  : "Unsupported"}
         </span>
         .{" "}
         {hasVapidPublicKey

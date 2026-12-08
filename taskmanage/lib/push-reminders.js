@@ -4,8 +4,14 @@ import {
   buildReminderNotification,
   shouldSendImmediateReminder,
 } from "@/lib/task-reminders";
+import { getUserTimeZone } from "@/lib/user-time-zone";
 
-export async function sendTaskPushReminder({ taskId, userId, title, dueDate }) {
+export async function sendTaskPushReminder({
+  taskId,
+  userId,
+  title,
+  dueDate,
+}) {
   const subscriptions = await prisma.pushSubscription.findMany({
     where: { userId, taskRemindersEnabled: true },
     select: { id: true, endpoint: true, p256dh: true, auth: true },
@@ -26,6 +32,7 @@ export async function sendTaskPushReminder({ taskId, userId, title, dueDate }) {
     where: {
       id: taskId,
       userId,
+      deletedAt: null,
       dueDate,
       reminderSentFor: null,
       status: { in: ["PENDING", "IN_PROGRESS"] },
@@ -84,9 +91,13 @@ export async function sendTaskPushReminder({ taskId, userId, title, dueDate }) {
 export async function sendImmediateTaskReminder(task) {
   if (
     !task.dueDate ||
-    !["PENDING", "IN_PROGRESS"].includes(task.status) ||
-    !shouldSendImmediateReminder(task.dueDate)
+    !["PENDING", "IN_PROGRESS"].includes(task.status)
   ) {
+    return null;
+  }
+
+  const timeZone = await getUserTimeZone(task.userId);
+  if (!shouldSendImmediateReminder(task.dueDate, new Date(), timeZone)) {
     return null;
   }
 

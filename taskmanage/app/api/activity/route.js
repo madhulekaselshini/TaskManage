@@ -10,7 +10,6 @@ export async function GET() {
   const activities = await prisma.taskActivity.findMany({
     where: {
       userId,
-      action: { not: "TASK_REOPENED" },
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 10,

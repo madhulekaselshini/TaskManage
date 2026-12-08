@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getTaskUserId } from "@/lib/task-api";
+import { getUserTimeZone } from "@/lib/user-time-zone";
 import {
   getLocalDateKey,
   getLocalWeekRange,
@@ -38,11 +39,11 @@ export async function GET(request) {
 
   const searchParams = new URL(request.url).searchParams;
   const weekStart = searchParams.get("weekStart");
-  const timeZone = searchParams.get("timeZone");
+  const timeZone = await getUserTimeZone(userId);
   const range = getLocalWeekRange(weekStart, timeZone);
   if (!range) {
     return Response.json(
-      { error: "Choose a valid Monday and time zone for the report." },
+      { error: "Choose a valid Monday for the report." },
       { status: 400 },
     );
   }

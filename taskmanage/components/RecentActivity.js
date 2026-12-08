@@ -19,6 +19,16 @@ const actionStyles = {
     icon: "m5 12 4 4L19 6",
     color: "bg-emerald-100 text-emerald-700",
   },
+  TASK_REOPENED: {
+    label: "Reopened",
+    icon: "M4 11a8 8 0 0 1 13.7-5.7L20 8m0-5v5h-5M20 13a8 8 0 0 1-13.7 5.7L4 16m0 5v-5h5",
+    color: "bg-amber-100 text-amber-700",
+  },
+  TASK_RESTORED: {
+    label: "Restored",
+    icon: "M3 12a9 9 0 1 0 2.64-6.36L3 8m0-5v5h5",
+    color: "bg-blue-100 text-blue-700",
+  },
   TASK_DELETED: {
     label: "Deleted",
     icon: "M3 6h18m-2 0-.9 14H5.9L5 6m4 0V4h6v2m-5 4v6m4-6v6",
@@ -38,7 +48,10 @@ const fallbackActionStyle = {
 };
 
 async function getActivities(signal) {
-  const response = await fetch("/api/activity", { signal });
+  const response = await fetch("/api/activity", {
+    cache: "no-store",
+    signal,
+  });
   let data;
   try {
     data = await response.json();

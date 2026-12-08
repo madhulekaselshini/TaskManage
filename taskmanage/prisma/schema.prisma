@@ -31,6 +31,7 @@ enum TaskActivityAction {
   TASK_UPDATED
   TASK_COMPLETED
   TASK_REOPENED
+  TASK_RESTORED
   TASK_DELETED
   NEXT_OCCURRENCE_CREATED
 }
@@ -39,6 +40,7 @@ model User {
   id                            String             @id @default(cuid())
   name                          String?
   email                         String             @unique
+  timeZone                      String             @default("UTC")
   passwordHash                  String?
   preferredFocusDurationMinutes Int?
   createdAt                     DateTime           @default(now())

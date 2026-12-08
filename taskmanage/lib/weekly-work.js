@@ -96,11 +96,9 @@ function getLocalMidnightAsUtc(dateKey, timeZone, formatter) {
   return new Date(timestamp);
 }
 
-export function getLocalWeekRange(weekStart, timeZone) {
-  const startDate = parseDateKey(weekStart);
+export function getLocalDateRange(dateKey, timeZone) {
   if (
-    !startDate ||
-    startDate.getUTCDay() !== 1 ||
+    !parseDateKey(dateKey) ||
     typeof timeZone !== "string" ||
     !timeZone.trim()
   ) {
@@ -118,12 +116,37 @@ export function getLocalWeekRange(weekStart, timeZone) {
     throw error;
   }
 
+  const nextDate = addCalendarDays(dateKey, 1);
+  return {
+    dateKey,
+    start: getLocalMidnightAsUtc(dateKey, timeZone, formatter),
+    end: getLocalMidnightAsUtc(nextDate, timeZone, formatter),
+  };
+}
+
+export function getLocalWeekRange(weekStart, timeZone) {
+  const startDate = parseDateKey(weekStart);
+  if (
+    !startDate ||
+    startDate.getUTCDay() !== 1 ||
+    typeof timeZone !== "string" ||
+    !timeZone.trim()
+  ) {
+    return null;
+  }
+
   const weekEnd = addCalendarDays(weekStart, 7);
+  const startDateRange = getLocalDateRange(weekStart, timeZone);
+  const endDateRange = getLocalDateRange(weekEnd, timeZone);
+  if (!startDateRange || !endDateRange) {
+    return null;
+  }
+
   return {
     weekStart,
     weekEnd,
-    start: getLocalMidnightAsUtc(weekStart, timeZone, formatter),
-    end: getLocalMidnightAsUtc(weekEnd, timeZone, formatter),
+    start: startDateRange.start,
+    end: endDateRange.start,
   };
 }
 

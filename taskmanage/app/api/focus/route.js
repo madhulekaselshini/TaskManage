@@ -13,6 +13,7 @@ import {
 } from "@/lib/focus-notifications";
 import { sendFocusSessionCompletionPush } from "@/lib/focus-push";
 import { getTaskUserId, readJsonBody } from "@/lib/task-api";
+import { getUserTimeZone } from "@/lib/user-time-zone";
 
 const activeStatuses = ["RUNNING", "PAUSED"];
 const focusSessionSelection = {
@@ -111,11 +112,12 @@ export async function GET(request) {
   }
 
   const now = new Date();
+  const timeZone = await getUserTimeZone(userId);
   const requestedDate = new URL(request.url).searchParams.get("date");
   const dayRange = requestedDate
-    ? getFocusDayRangeForDate(requestedDate)
-    : getFocusDayRange(now);
-  if (!dayRange || dayRange.dateKey > getFocusDayRange(now).dateKey) {
+    ? getFocusDayRangeForDate(requestedDate, timeZone)
+    : getFocusDayRange(now, timeZone);
+  if (!dayRange || dayRange.dateKey > getFocusDayRange(now, timeZone).dateKey) {
     return Response.json({ error: "Choose a valid date up to today." }, { status: 400 });
   }
 
@@ -152,6 +154,7 @@ export async function GET(request) {
 
   return Response.json({
     date: dayRange.dateKey,
+    timeZone,
     serverNow: now.toISOString(),
     preferredFocusDurationMinutes:
       user?.preferredFocusDurationMinutes ?? null,
@@ -179,13 +182,14 @@ export async function POST(request) {
     return Response.json({ error: body.error }, { status: 400 });
   }
 
-  const validation = validateFocusAction(body.data);
+  const now = new Date();
+  const timeZone = await getUserTimeZone(userId);
+  const validation = validateFocusAction(body.data, timeZone, now);
   if (validation.error) {
     return Response.json({ error: validation.error }, { status: 400 });
   }
 
   const { action } = validation.data;
-  const now = new Date();
 
   if (action === "set-preference") {
     const user = await prisma.user.update({

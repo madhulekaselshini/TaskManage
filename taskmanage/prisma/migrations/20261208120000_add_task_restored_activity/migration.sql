@@ -1,0 +1,1 @@
+ALTER TYPE "TaskActivityAction" ADD VALUE 'TASK_RESTORED';

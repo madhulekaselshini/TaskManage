@@ -54,6 +54,17 @@ export async function POST(_request, { params }) {
       where: { id, userId, deletedAt: null },
       select: taskSelection,
     });
+    if (!task) {
+      return { status: "restored" };
+    }
+
+    await transaction.taskActivity.create({
+      data: {
+        action: "TASK_RESTORED",
+        taskTitle: task.title,
+        userId,
+      },
+    });
 
     return { status: "restored", task };
   });

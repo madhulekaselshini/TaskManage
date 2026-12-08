@@ -42,8 +42,9 @@ The project also provides the standard Next.js `build`, `start`, and `lint` scri
 
 Tasks can be set to repeat daily, weekly, or monthly. When a recurring task is
 marked complete, TaskManage keeps the completed task and creates its next
-pending occurrence, due one interval after the completion date. Recurring tasks
-need a due date. Apply the checked-in database migration with `npm run db:migrate`
+pending occurrence, calculated from its current due date. If it is completed late,
+missed intervals are skipped so the next occurrence is after the completion date.
+Recurring tasks need a due date. Apply the checked-in database migration with `npm run db:migrate`
 before deploying this feature. Use the checkbox on a task to mark it complete;
 the Undo action restores its prior status and removes its pending next occurrence.
 

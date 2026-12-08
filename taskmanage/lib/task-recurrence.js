@@ -1,7 +1,11 @@
+import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
+import { getLocalDateKey } from "@/lib/weekly-work";
+
 export function getNextTaskDueDate(
   frequency,
   fromDate = new Date(),
   completedAt = null,
+  timeZone = DEFAULT_TIME_ZONE,
 ) {
   if (frequency === "NONE") {
     return null;
@@ -40,7 +44,7 @@ export function getNextTaskDueDate(
 
   let nextDueDate = addFrequency(fromDate);
   if (completedAt) {
-    const completionDay = completedAt.toISOString().slice(0, 10);
+    const completionDay = getLocalDateKey(completedAt, timeZone);
     while (nextDueDate.toISOString().slice(0, 10) <= completionDay) {
       nextDueDate = addFrequency(nextDueDate);
     }

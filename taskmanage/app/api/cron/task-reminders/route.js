@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getDeletedTaskCutoff } from "@/lib/deleted-task-retention";
 import { sendTaskPushReminder } from "@/lib/push-reminders";
-import { getReminderDueDate } from "@/lib/task-reminders";
+import { shouldSendImmediateReminder } from "@/lib/task-reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -27,11 +27,11 @@ export async function GET(request) {
     return Response.json({ error: "Web push is not configured." }, { status: 500 });
   }
 
-  const targetDate = getReminderDueDate();
-  const dueDate = new Date(`${targetDate}T00:00:00.000Z`);
-  const tasks = await prisma.task.findMany({
+  const now = new Date();
+  const candidates = await prisma.task.findMany({
     where: {
-      dueDate,
+      deletedAt: null,
+      dueDate: { not: null },
       reminderSentFor: null,
       status: { in: reminderStatuses },
       user: {
@@ -45,15 +45,24 @@ export async function GET(request) {
       title: true,
       dueDate: true,
       userId: true,
+      user: { select: { timeZone: true } },
     },
   });
+  const tasks = candidates.filter((task) =>
+    shouldSendImmediateReminder(task.dueDate, now, task.user.timeZone),
+  );
 
   let sent = 0;
   let failed = 0;
 
   for (const task of tasks) {
     try {
-      const result = await sendTaskPushReminder(task);
+      const result = await sendTaskPushReminder({
+        taskId: task.id,
+        userId: task.userId,
+        title: task.title,
+        dueDate: task.dueDate,
+      });
       if (result.delivered > 0) {
         sent += 1;
       }
@@ -74,13 +83,12 @@ export async function GET(request) {
 
   if (failed > 0) {
     return Response.json(
-      { dueDate: targetDate, sent, failed, expiredDeletedTasks: expiredTasks.count },
+      { sent, failed, expiredDeletedTasks: expiredTasks.count },
       { status: 500 },
     );
   }
 
   return Response.json({
-    dueDate: targetDate,
     sent,
     failed,
     expiredDeletedTasks: expiredTasks.count,

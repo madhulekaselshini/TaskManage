@@ -1,23 +1,21 @@
-const reminderTimeZone = "Asia/Kolkata";
+import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
+import { addCalendarDays, getLocalDateKey } from "@/lib/weekly-work";
 
-export function getReminderDueDate(now = new Date()) {
-  const dateParts = new Intl.DateTimeFormat("en-US", {
-    timeZone: reminderTimeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const parts = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
-  const tomorrow = new Date(
-    Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + 1),
-  );
-
-  return tomorrow.toISOString().slice(0, 10);
+export function getReminderDueDate(
+  now = new Date(),
+  timeZone = DEFAULT_TIME_ZONE,
+) {
+  const today = getLocalDateKey(now, timeZone);
+  return today ? addCalendarDays(today, 1) : null;
 }
 
-export function shouldSendImmediateReminder(dueDate, now = new Date()) {
+export function shouldSendImmediateReminder(
+  dueDate,
+  now = new Date(),
+  timeZone = DEFAULT_TIME_ZONE,
+) {
   const timeParts = new Intl.DateTimeFormat("en-US", {
-    timeZone: reminderTimeZone,
+    timeZone,
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
@@ -26,14 +24,14 @@ export function shouldSendImmediateReminder(dueDate, now = new Date()) {
   const minute = Number(timeParts.find(({ type }) => type === "minute")?.value);
 
   return (
-    dueDate?.toISOString().slice(0, 10) === getReminderDueDate(now) &&
+    dueDate?.toISOString().slice(0, 10) === getReminderDueDate(now, timeZone) &&
     hour * 60 + minute >= 8 * 60 + 30
   );
 }
 
 export function buildReminderNotification({ title, dueDate }) {
   const formattedDate = new Date(`${dueDate}T00:00:00.000Z`).toLocaleDateString(
-    "en-IN",
+    undefined,
     {
       timeZone: "UTC",
       year: "numeric",

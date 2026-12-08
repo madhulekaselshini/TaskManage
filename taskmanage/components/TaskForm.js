@@ -175,7 +175,7 @@ export default function TaskForm({
           />
           {form.frequency !== "NONE" && (
             <p className="mt-1 text-xs text-slate-500">
-              The next task is due based on when you complete this one.
+              The next due date follows this task’s due date. If you complete it late, missed intervals are skipped.
             </p>
           )}
         </div>

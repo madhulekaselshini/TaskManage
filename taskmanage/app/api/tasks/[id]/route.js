@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendImmediateTaskReminder } from "@/lib/push-reminders";
 import { getTaskUserId, readJsonBody, toTaskResponse } from "@/lib/task-api";
 import { getNextTaskDueDate } from "@/lib/task-recurrence";
+import { getUserTimeZone } from "@/lib/user-time-zone";
 import { validateTaskInput } from "@/lib/task-validation";
 
 const taskSelection = {
@@ -40,6 +41,8 @@ export async function PATCH(request, { params }) {
   if (!userId) {
     return Response.json({ error: "Sign in to update a task." }, { status: 401 });
   }
+
+  const timeZone = await getUserTimeZone(userId);
 
   const { id } = await params;
   const body = await readJsonBody(request);
@@ -177,6 +180,7 @@ export async function PATCH(request, { params }) {
           completedTask.frequency,
           completedTask.dueDate,
           completedTask.completedAt,
+          timeZone,
         ),
         recurrenceParentId: completedTask.id,
         userId,

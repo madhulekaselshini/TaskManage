@@ -44,7 +44,7 @@ export function validateTaskInput(input, { partial = false } = {}) {
       return { error: "Task description must be text of at most 1000 characters." };
     }
 
-    data.description = description.trim() ? description : null;
+    data.description = description.trim() || null;
   }
 
   if (!partial || Object.hasOwn(input, "status")) {
