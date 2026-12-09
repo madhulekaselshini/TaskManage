@@ -1,5 +1,5 @@
-import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
-import { getLocalDateKey, getLocalDateRange } from "@/lib/weekly-work";
+import { DEFAULT_TIME_ZONE } from "./time-zone.js";
+import { getLocalDateKey, getLocalDateRange } from "./weekly-work.js";
 
 export const MIN_FOCUS_DURATION_MINUTES = 5;
 export const MAX_FOCUS_DURATION_MINUTES = 240;

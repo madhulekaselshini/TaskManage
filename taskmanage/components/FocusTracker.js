@@ -7,14 +7,13 @@ import {
   MIN_FOCUS_DURATION_MINUTES,
 } from "@/lib/focus-tracker";
 import { requestFocusNotificationPermission } from "@/lib/focus-alert-client";
+import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 
 const presetDurations = [
   { minutes: 30, label: "30 minutes" },
   { minutes: 50, label: "50 minutes" },
   { minutes: 60, label: "1 hour" },
 ];
-const focusTimeZone = "Asia/Kolkata";
-
 function formatCountdown(seconds) {
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
@@ -23,6 +22,10 @@ function formatCountdown(seconds) {
 }
 
 function formatFocusTime(seconds) {
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;
@@ -41,9 +44,9 @@ function formatManualDuration(minutes) {
   return `${minutes} ${minutes === 1 ? "min" : "mins"}`;
 }
 
-function formatClockTime(value) {
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: focusTimeZone,
+function formatClockTime(value, timeZone) {
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone,
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(value));
@@ -94,6 +97,7 @@ async function requestJson(url, options = {}) {
 }
 
 export default function FocusTracker({
+  timeZone = DEFAULT_TIME_ZONE,
   onSessionsChanged,
   onActiveSessionChange,
   onSessionCompleted,
@@ -101,7 +105,9 @@ export default function FocusTracker({
 }) {
   const [tracker, setTracker] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [refreshError, setRefreshError] = useState("");
   const [actionError, setActionError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -113,19 +119,25 @@ export default function FocusTracker({
   const [customDuration, setCustomDuration] = useState("");
   const [updatingSessionIds, setUpdatingSessionIds] = useState([]);
   const [selectedDate, setSelectedDate] = useState(
-    () => getFocusDayRange().dateKey,
+    () => getFocusDayRange(new Date(), timeZone).dateKey,
   );
-  const [manualDraftIds, setManualDraftIds] = useState([0]);
-  const [addingManualDraftIds, setAddingManualDraftIds] = useState([]);
+  const previousTodayDate = useRef(selectedDate);
+  const [addingManualBlockIds, setAddingManualBlockIds] = useState([]);
   const autoEndRequested = useRef(false);
   const nextManualDraftId = useRef(1);
+  const hasLoadedOnce = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
+    const isInitialLoad = !hasLoadedOnce.current;
 
     async function loadTracker() {
-      setIsLoading(true);
-      setLoadError("");
+      if (isInitialLoad) {
+        setIsLoading(true);
+      } else {
+        setIsRefreshing(true);
+        setRefreshError("");
+      }
 
       try {
         const data = await requestJson(
@@ -146,6 +158,8 @@ export default function FocusTracker({
           Number.isFinite(nextOffsetMs) ? nextOffsetMs : 0,
         );
         setTracker(data);
+        setLoadError("");
+        setRefreshError("");
         onActiveSessionChange?.(
           data.activeSession ?? null,
           Number.isFinite(nextOffsetMs) ? nextOffsetMs : 0,
@@ -170,14 +184,23 @@ export default function FocusTracker({
           return;
         }
 
-        setLoadError(
+        const message =
           error instanceof Error
             ? error.message
-            : "Could not load the Focus Tracker.",
-        );
+            : "Could not load the Focus Tracker.";
+        if (isInitialLoad) {
+          setLoadError(message);
+        } else {
+          setRefreshError(message);
+        }
       } finally {
         if (!controller.signal.aborted) {
-          setIsLoading(false);
+          hasLoadedOnce.current = true;
+          if (isInitialLoad) {
+            setIsLoading(false);
+          } else {
+            setIsRefreshing(false);
+          }
         }
       }
     }
@@ -221,7 +244,14 @@ export default function FocusTracker({
   );
   const alignedNow = now + serverClockOffsetMs;
   const remainingSeconds = getRemainingSeconds(activeSession, alignedNow);
-  const todayDate = getFocusDayRange(new Date(alignedNow)).dateKey;
+  const todayDate = getFocusDayRange(new Date(alignedNow), timeZone).dateKey;
+
+  useEffect(() => {
+    if (selectedDate === previousTodayDate.current) {
+      setSelectedDate(todayDate);
+    }
+    previousTodayDate.current = todayDate;
+  }, [selectedDate, todayDate]);
 
   const submitAction = useCallback(
     async (payload) => {
@@ -251,6 +281,55 @@ export default function FocusTracker({
             nextOffsetMs,
           );
         }
+        setTracker((current) => {
+          if (!current) {
+            return current;
+          }
+
+          if (payload.action === "set-preference") {
+            return {
+              ...current,
+              preferredFocusDurationMinutes:
+                result.preferredFocusDurationMinutes,
+            };
+          }
+
+          if (!result?.session) {
+            return current;
+          }
+
+          const session = result.session;
+          const sessionDate =
+            session.source === "MANUAL"
+              ? session.manualDate
+              : getLocalDateKey(session.startedAt, timeZone);
+          let sessions = current.sessions;
+          if (sessionDate === selectedDate) {
+            const existingIndex = sessions.findIndex(
+              (item) => item.id === session.id,
+            );
+            sessions =
+              existingIndex === -1
+                ? [...sessions, session]
+                : sessions.map((item) =>
+                    item.id === session.id ? session : item,
+                  );
+            sessions.sort(
+              (first, second) =>
+                new Date(first.startedAt).getTime() -
+                new Date(second.startedAt).getTime(),
+            );
+          }
+
+          return {
+            ...current,
+            activeSession:
+              session.status === "FINISHED" || payload.action === "end"
+                ? null
+                : session,
+            sessions,
+          };
+        });
         setReloadKey((current) => current + 1);
         if (payload.action !== "set-preference") {
           onSessionsChanged?.();
@@ -272,6 +351,8 @@ export default function FocusTracker({
       onSessionCompleted,
       onSessionsChanged,
       serverClockOffsetMs,
+      selectedDate,
+      timeZone,
     ],
   );
 
@@ -387,17 +468,14 @@ export default function FocusTracker({
   }
 
   async function addManualBlock(draftId) {
-    setAddingManualDraftIds((current) => [...current, draftId]);
+    setAddingManualBlockIds((current) => [...current, draftId]);
     try {
-      const result = await submitAction({
+      await submitAction({
         action: "add-manual-block",
         date: selectedDate,
       });
-      if (result) {
-        setManualDraftIds((current) => current.filter((id) => id !== draftId));
-      }
     } finally {
-      setAddingManualDraftIds((current) =>
+      setAddingManualBlockIds((current) =>
         current.filter((id) => id !== draftId),
       );
     }
@@ -420,15 +498,18 @@ export default function FocusTracker({
       )}
 
       {isLoading ? (
-        <div role="status" className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-600 shadow-sm">
+        <div role="status" className="rounded-2xl border border-slate-200 bg-card p-8 text-center text-slate-600 shadow-sm">
           Loading your Focus Tracker...
         </div>
-      ) : loadError ? (
-        <div className="rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
+      ) : loadError && !tracker && !isRefreshing ? (
+        <div className="rounded-2xl border border-red-200 bg-card p-6 text-center shadow-sm">
           <p role="alert" className="text-sm text-red-700">{loadError}</p>
           <button
             type="button"
-            onClick={() => setReloadKey((current) => current + 1)}
+            onClick={() => {
+              setLoadError("");
+              setReloadKey((current) => current + 1);
+            }}
             className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
           >
             Try again
@@ -436,8 +517,18 @@ export default function FocusTracker({
         </div>
       ) : (
         <>
+          {isRefreshing && (
+            <p role="status" className="text-xs text-slate-500">
+              Updating Focus Tracker…
+            </p>
+          )}
+          {refreshError && (
+            <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+              Could not refresh Focus Tracker: {refreshError}
+            </p>
+          )}
           {activeSession ? (
-            <section className="rounded-2xl border border-blue-200 bg-white p-6 text-center shadow-sm sm:p-10">
+            <section className="rounded-2xl border border-blue-200 bg-card p-6 text-center shadow-sm sm:p-10">
               <p className="text-sm font-bold tracking-[0.18em] text-blue-700">
                 FOCUS SESSION
               </p>
@@ -445,7 +536,6 @@ export default function FocusTracker({
                 {activeSession.status === "PAUSED" ? "Paused" : "Time remaining"}
               </p>
               <p
-                aria-live="polite"
                 aria-label={`${formatCountdown(remainingSeconds)} remaining`}
                 className="mt-3 font-mono text-6xl font-bold tabular-nums tracking-tight text-slate-900 sm:text-7xl"
               >
@@ -472,7 +562,7 @@ export default function FocusTracker({
                   type="button"
                   disabled={isSaving}
                   onClick={() => submitAction({ action: "end" })}
-                  className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                  className="rounded-lg border border-slate-300 bg-card px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
                 >
                   End session
                 </button>
@@ -483,7 +573,7 @@ export default function FocusTracker({
               </p>
             </section>
           ) : isChoosingDuration ? (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <section className="rounded-2xl border border-slate-200 bg-card p-5 shadow-sm sm:p-7">
               <p className="text-sm font-bold tracking-[0.14em] text-blue-700">
                 PERSONALIZE YOUR FOCUS
               </p>
@@ -507,7 +597,7 @@ export default function FocusTracker({
                     className={`rounded-xl border px-4 py-4 text-left text-sm font-semibold transition ${
                       !isCustomDuration && selectedDuration === minutes
                         ? "border-blue-500 bg-blue-50 text-blue-800 ring-2 ring-blue-100"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50"
+                        : "border-slate-200 bg-card text-slate-700 hover:border-blue-300 hover:bg-slate-50"
                     }`}
                   >
                     {label}
@@ -520,7 +610,7 @@ export default function FocusTracker({
                   className={`rounded-xl border px-4 py-4 text-left text-sm font-semibold transition ${
                     isCustomDuration
                       ? "border-blue-500 bg-blue-50 text-blue-800 ring-2 ring-blue-100"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50"
+                      : "border-slate-200 bg-card text-slate-700 hover:border-blue-300 hover:bg-slate-50"
                   }`}
                 >
                   Custom duration
@@ -538,7 +628,7 @@ export default function FocusTracker({
                     value={customDuration}
                     onChange={(event) => setCustomDuration(event.target.value)}
                     placeholder="For example, 75"
-                    className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="mt-2 w-full rounded-lg border border-slate-300 bg-card px-3 py-2.5 text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   />
                   <span className="mt-1 block text-xs text-slate-500">
                     Choose between {MIN_FOCUS_DURATION_MINUTES} and{" "}
@@ -553,7 +643,7 @@ export default function FocusTracker({
                     type="button"
                     disabled={isSaving || !durationIsValid}
                     onClick={saveDurationPreference}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="rounded-lg border border-slate-300 bg-card px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
                     Save preference
                   </button>
@@ -582,7 +672,7 @@ export default function FocusTracker({
               </div>
             </section>
           ) : (
-            <section className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
+            <section className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
               <div>
                 <p className="text-sm font-bold tracking-[0.14em] text-blue-700">
                   READY WHEN YOU ARE
@@ -616,7 +706,7 @@ export default function FocusTracker({
                 <button
                   type="button"
                   onClick={() => setIsChoosingDuration(true)}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-300 bg-card px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Change duration
                 </button>
@@ -634,7 +724,7 @@ export default function FocusTracker({
                   Your daily focus report
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  {selectedDate} · India Standard Time
+                  {selectedDate} · {timeZone}
                 </p>
               </div>
               <label className="text-xs font-medium text-slate-600">
@@ -649,15 +739,14 @@ export default function FocusTracker({
                     }
 
                     setSelectedDate(event.target.value);
-                    setManualDraftIds([nextManualDraftId.current++]);
                     setActionError("");
                   }}
-                  className="ml-2 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900"
+                  className="ml-2 rounded-lg border border-slate-300 bg-card px-2.5 py-2 text-sm text-slate-900"
                 />
               </label>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <article className="rounded-2xl border border-slate-200 bg-card p-5 shadow-sm">
                 <p className="text-sm font-medium text-slate-500">
                   Completed focus time
                 </p>
@@ -666,7 +755,7 @@ export default function FocusTracker({
                 </p>
                 <p className="mt-1 text-sm text-slate-500">Total focused time</p>
               </article>
-              <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <article className="rounded-2xl border border-slate-200 bg-card p-5 shadow-sm">
                 <p className="text-sm font-medium text-slate-500">
                   Sessions completed
                 </p>
@@ -682,7 +771,7 @@ export default function FocusTracker({
 
           <section
             aria-labelledby="today-focus-sessions-heading"
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+            className="rounded-2xl border border-slate-200 bg-card p-5 shadow-sm sm:p-6"
           >
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -718,27 +807,21 @@ export default function FocusTracker({
                   </h3>
                   <p className="mt-1 text-sm text-slate-500">
                     {tracker.preferredFocusDurationMinutes
-                      ? `Each checked block adds ${formatManualDuration(tracker.preferredFocusDurationMinutes)} to your total.`
+                      ? `Each logged block adds ${formatManualDuration(tracker.preferredFocusDurationMinutes)} to your total.`
                       : "Choose your preferred focus duration above to add manual blocks."}
                   </p>
                 </div>
                 {tracker.preferredFocusDurationMinutes && (
                   <button
                     type="button"
-                    disabled={isSaving}
-                    onClick={() =>
-                      setManualDraftIds((current) => [
-                        ...current,
-                        nextManualDraftId.current++,
-                      ])
-                    }
-                    aria-label={`Add another ${formatManualDuration(tracker.preferredFocusDurationMinutes)} manual block`}
-                    className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-800 transition hover:bg-violet-100 disabled:opacity-60"
+                    onClick={() => addManualBlock(nextManualDraftId.current++)}
+                    aria-label={`Log ${formatManualDuration(tracker.preferredFocusDurationMinutes)} focus block`}
+                    className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-accent-violet-soft px-3 py-2 text-sm font-semibold text-accent-violet-text transition hover:bg-violet-100"
                   >
                     <span aria-hidden="true" className="text-xl leading-none">
                       +
                     </span>
-                    Add one {formatManualDuration(tracker.preferredFocusDurationMinutes)}
+                    Log focus block
                   </button>
                 )}
               </div>
@@ -782,33 +865,18 @@ export default function FocusTracker({
                       </li>
                     );
                   })}
-                  {manualDraftIds.map((draftId) => (
+                  {addingManualBlockIds.map((blockId) => (
                     <li
-                      key={`manual-draft-${draftId}`}
+                      key={`manual-pending-${blockId}`}
                       className="flex flex-wrap items-center justify-between gap-3 py-3"
                     >
-                      <label className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                        <input
-                          type="checkbox"
-                          checked={addingManualDraftIds.includes(draftId)}
-                          disabled={isSaving}
-                          onChange={(event) => {
-                            if (event.target.checked) {
-                              addManualBlock(draftId);
-                            }
-                          }}
-                          className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
-                          aria-label={`Add ${formatManualDuration(tracker.preferredFocusDurationMinutes)} of manually recorded focus time`}
-                        />
-                        <span className="font-semibold">
-                          {formatManualDuration(tracker.preferredFocusDurationMinutes)}
-                        </span>
-                        <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-semibold text-violet-800">
-                          Manually Recorded
-                        </span>
-                      </label>
-                      <span className="text-xs text-slate-500">
-                        {isSaving ? "Saving..." : "Check to add to total"}
+                      <span className="text-sm font-medium text-slate-800">
+                        {formatManualDuration(
+                          tracker.preferredFocusDurationMinutes,
+                        )} manually recorded
+                      </span>
+                      <span role="status" className="text-xs text-slate-500">
+                        Logging...
                       </span>
                     </li>
                   ))}
@@ -836,7 +904,7 @@ export default function FocusTracker({
                     const canComplete = session.status === "FINISHED";
                     const isUpdating = updatingSessionIds.includes(session.id);
                     const endLabel = session.endedAt
-                      ? formatClockTime(session.endedAt)
+                      ? formatClockTime(session.endedAt, timeZone)
                       : session.status === "PAUSED"
                         ? "Paused"
                         : "In progress";
@@ -848,7 +916,7 @@ export default function FocusTracker({
                       >
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-800">
-                            {formatClockTime(session.startedAt)} – {endLabel}
+                            {formatClockTime(session.startedAt, timeZone)} – {endLabel}
                           </p>
                           <p className="mt-1 text-sm text-slate-500">
                             {session.status === "FINISHED"
@@ -865,7 +933,7 @@ export default function FocusTracker({
                               updateCompletion(session, event.target.checked)
                             }
                             className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
-                            aria-label={`Mark focus session starting at ${formatClockTime(session.startedAt)} as completed`}
+                            aria-label={`Mark focus session starting at ${formatClockTime(session.startedAt, timeZone)} as completed`}
                           />
                           {isUpdating
                             ? "Saving..."

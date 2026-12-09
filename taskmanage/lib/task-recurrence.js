@@ -1,5 +1,5 @@
-import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
-import { getLocalDateKey } from "@/lib/weekly-work";
+import { DEFAULT_TIME_ZONE } from "./time-zone.js";
+import { getLocalDateKey } from "./weekly-work.js";
 
 export function getNextTaskDueDate(
   frequency,

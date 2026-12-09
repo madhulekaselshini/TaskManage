@@ -8,7 +8,7 @@ export default function PasswordInput({
   autoComplete,
   required = false,
   minLength,
-  maxLength,
+  maxUtf8Bytes,
 }) {
   const [isVisible, setIsVisible] = useState(false);
 
@@ -21,8 +21,19 @@ export default function PasswordInput({
         autoComplete={autoComplete}
         required={required}
         minLength={minLength}
-        maxLength={maxLength}
-        className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-12 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+        onInput={(event) => {
+          if (maxUtf8Bytes) {
+            const byteLength = new TextEncoder().encode(
+              event.currentTarget.value,
+            ).length;
+            event.currentTarget.setCustomValidity(
+              byteLength > maxUtf8Bytes
+                ? `Use a password of at most ${maxUtf8Bytes} UTF-8 bytes.`
+                : "",
+            );
+          }
+        }}
+        className="w-full rounded-lg border border-slate-300 bg-card px-3 py-2 pr-12 text-primary outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
       />
       <button
         type="button"

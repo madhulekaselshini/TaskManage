@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatCalendarDateKey, getMonthCalendarDates } from "@/lib/calendar-utils";
+import { getLocalDateKey } from "@/lib/weekly-work";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -20,17 +21,27 @@ export default function CalendarView({
   isLoading,
   loadError,
   onRetry,
+  timeZone,
 }) {
-  const [visibleMonth, setVisibleMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
-  const year = visibleMonth.getFullYear();
-  const month = visibleMonth.getMonth();
-  const monthLabel = visibleMonth.toLocaleDateString(undefined, {
+  const [now, setNow] = useState(() => new Date());
+  const [visibleMonthOverride, setVisibleMonthOverride] = useState("");
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  const todayKey = getLocalDateKey(now, timeZone);
+  const currentMonthKey = todayKey.slice(0, 7);
+  const visibleMonthKey = visibleMonthOverride || currentMonthKey;
+  const [year, monthNumber] = visibleMonthKey.split("-").map(Number);
+  const month = monthNumber - 1;
+  const monthDate = new Date(Date.UTC(year, month, 1, 12));
+  const monthLabel = new Intl.DateTimeFormat(undefined, {
+    timeZone: "UTC",
     month: "long",
     year: "numeric",
-  });
+  }).format(monthDate);
   const dates = useMemo(
     () => getMonthCalendarDates(year, month),
     [year, month],
@@ -50,24 +61,26 @@ export default function CalendarView({
 
     return groupedTasks;
   }, [tasks]);
-  const todayKey = formatCalendarDateKey(new Date());
   const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}-`;
   const tasksThisMonth = tasks.filter((task) => task.dueDate?.startsWith(monthPrefix));
 
   function changeMonth(offset) {
-    setVisibleMonth((currentMonth) =>
-      new Date(currentMonth.getFullYear(), currentMonth.getMonth() + offset, 1),
+    const currentMonth = new Date(`${visibleMonthKey}-01T12:00:00.000Z`);
+    const nextMonth = new Date(
+      Date.UTC(currentMonth.getUTCFullYear(), currentMonth.getUTCMonth() + offset, 1, 12),
+    );
+    setVisibleMonthOverride(
+      `${nextMonth.getUTCFullYear()}-${String(nextMonth.getUTCMonth() + 1).padStart(2, "0")}`,
     );
   }
 
   function showCurrentMonth() {
-    const now = new Date();
-    setVisibleMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+    setVisibleMonthOverride("");
   }
 
   return (
     <section aria-labelledby="calendar-month-heading" className="mt-8">
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2
             id="calendar-month-heading"
@@ -111,11 +124,11 @@ export default function CalendarView({
       </div>
 
       {isLoading ? (
-        <p role="status" className="mt-4 rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
+        <p role="status" className="mt-4 rounded-xl border border-slate-200 bg-card p-6 text-center text-sm text-slate-600">
           Loading calendar tasks...
         </p>
       ) : loadError ? (
-        <div className="mt-4 rounded-xl border border-red-200 bg-white p-6 text-center">
+        <div className="mt-4 rounded-xl border border-red-200 bg-card p-6 text-center">
           <p role="alert" className="text-sm text-red-700">{loadError}</p>
           <button
             type="button"
@@ -127,7 +140,7 @@ export default function CalendarView({
         </div>
       ) : (
         <>
-          <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-card shadow-sm">
             <div className="min-w-[700px]">
               <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
                 {weekdays.map((weekday) => (
@@ -142,22 +155,23 @@ export default function CalendarView({
               <div className="grid grid-cols-7">
                 {dates.map((date) => {
                   const dateKey = formatCalendarDateKey(date);
-                  const isCurrentMonth = date.getMonth() === month;
+                  const isCurrentMonth = dateKey.startsWith(monthPrefix);
                   const isToday = dateKey === todayKey;
                   const dayTasks = tasksByDate.get(dateKey) ?? [];
-                  const spokenDate = date.toLocaleDateString(undefined, {
+                  const spokenDate = new Intl.DateTimeFormat(undefined, {
+                    timeZone: "UTC",
                     weekday: "long",
                     month: "long",
                     day: "numeric",
                     year: "numeric",
-                  });
+                  }).format(date);
 
                   return (
                     <div
                       key={dateKey}
                       aria-label={`${spokenDate}, ${getTaskCountLabel(dayTasks.length)}`}
                       className={`min-h-28 border-b border-r border-slate-200 p-2 ${
-                        isCurrentMonth ? "bg-white" : "bg-slate-50"
+                        isCurrentMonth ? "bg-card" : "bg-slate-50"
                       }`}
                     >
                       <time
@@ -170,7 +184,7 @@ export default function CalendarView({
                               : "text-slate-400"
                         }`}
                       >
-                        {date.getDate()}
+                        {date.getUTCDate()}
                       </time>
                       <div className="mt-1 space-y-1">
                         {dayTasks.slice(0, 3).map((task) => (

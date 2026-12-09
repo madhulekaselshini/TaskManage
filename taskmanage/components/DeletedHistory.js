@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import ConfirmDialog from "./ConfirmDialog";
 
 async function readJsonResponse(response, fallback = "The request failed.") {
   let data;
@@ -40,20 +41,22 @@ function formatRemainingTime(expiresAt, now) {
     : `Expires in ${hours}h ${minutes}m`;
 }
 
-function formatDeletedAt(value) {
+function formatDeletedAt(value, timeZone) {
   return new Intl.DateTimeFormat(undefined, {
+    timeZone,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
 }
 
-export default function DeletedHistory({ onRestore }) {
+export default function DeletedHistory({ onRestore, timeZone }) {
   const [tasks, setTasks] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyTaskIds, setBusyTaskIds] = useState([]);
+  const [pendingPermanentDelete, setPendingPermanentDelete] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
@@ -152,15 +155,13 @@ export default function DeletedHistory({ onRestore }) {
     }
   }
 
-  async function permanentlyDeleteTask(task) {
-    if (
-      !window.confirm(
-        `Permanently delete "${task.title}"? This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
+  function requestPermanentDelete(task) {
+    setPendingPermanentDelete(task);
+  }
 
+  async function confirmPermanentDelete() {
+    const task = pendingPermanentDelete;
+    if (!task) return;
     setActionError("");
     setNotice("");
     setBusyTaskIds((current) => [...current, task.id]);
@@ -175,8 +176,10 @@ export default function DeletedHistory({ onRestore }) {
       }
 
       setTasks((current) => current.filter((item) => item.id !== task.id));
+      setPendingPermanentDelete(null);
       setNotice(`"${task.title}" was permanently deleted.`);
     } catch (error) {
+      setPendingPermanentDelete(null);
       setActionError(
         error instanceof Error
           ? error.message
@@ -189,7 +192,7 @@ export default function DeletedHistory({ onRestore }) {
 
   return (
     <section aria-labelledby="deleted-history-heading" className="mt-8">
-      <header className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <header className="rounded-2xl border border-slate-200 bg-card p-5 shadow-sm sm:p-6">
         <h2
           id="deleted-history-heading"
           className="text-xl font-semibold text-slate-900"
@@ -202,26 +205,15 @@ export default function DeletedHistory({ onRestore }) {
         </p>
       </header>
 
-      {actionError && (
-        <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-          {actionError}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
-          {notice}
-        </p>
-      )}
-
       {isLoading ? (
         <p
           role="status"
-          className="mt-4 rounded-xl border border-slate-200 bg-white px-6 py-10 text-center text-slate-600"
+          className="mt-4 rounded-xl border border-slate-200 bg-card px-6 py-10 text-center text-slate-600"
         >
           Loading Deleted History...
         </p>
       ) : loadError ? (
-        <div className="mt-4 rounded-xl border border-red-200 bg-white px-6 py-8 text-center">
+        <div className="mt-4 rounded-xl border border-red-200 bg-card px-6 py-8 text-center">
           <p role="alert" className="text-sm text-red-700">
             {loadError}
           </p>
@@ -234,7 +226,7 @@ export default function DeletedHistory({ onRestore }) {
           </button>
         </div>
       ) : visibleTasks.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+        <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-card px-6 py-10 text-center">
           <h3 className="font-semibold text-slate-900">
             No recently deleted tasks
           </h3>
@@ -250,7 +242,7 @@ export default function DeletedHistory({ onRestore }) {
             return (
               <li
                 key={task.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+                className="rounded-xl border border-slate-200 bg-card p-4 shadow-sm sm:p-5"
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
@@ -263,11 +255,10 @@ export default function DeletedHistory({ onRestore }) {
                       </p>
                     )}
                     <p className="mt-2 text-xs text-slate-500">
-                      Deleted {formatDeletedAt(task.deletedAt)}
+                    Deleted {formatDeletedAt(task.deletedAt, timeZone)}
                     </p>
                     <p
-                      className="mt-1 text-sm font-semibold text-amber-700"
-                      aria-live="polite"
+                      className="mt-1 text-sm font-semibold text-accent-amber"
                     >
                       {formatRemainingTime(task.expiresAt, now)}
                     </p>
@@ -284,7 +275,7 @@ export default function DeletedHistory({ onRestore }) {
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => permanentlyDeleteTask(task)}
+                      onClick={() => requestPermanentDelete(task)}
                       className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
                     >
                       Delete permanently
@@ -296,6 +287,32 @@ export default function DeletedHistory({ onRestore }) {
           })}
         </ul>
       )}
+
+      {(actionError || notice) && (
+        <div aria-live="polite" className="fixed right-4 bottom-24 left-4 z-50 space-y-2 md:bottom-4 md:left-auto md:w-full md:max-w-md">
+          {actionError && (
+            <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-card p-4 text-sm text-accent-red shadow-lg">
+              <span>{actionError}</span>
+              <button type="button" onClick={() => setActionError("")} aria-label="Dismiss error" className="font-semibold">×</button>
+            </div>
+          )}
+          {notice && (
+            <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-green-200 bg-card p-4 text-sm text-green-800 shadow-lg">
+              <span>{notice}</span>
+              <button type="button" onClick={() => setNotice("")} aria-label="Dismiss notice" className="font-semibold">×</button>
+            </div>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={Boolean(pendingPermanentDelete)}
+        title="Permanently delete this task?"
+        description={pendingPermanentDelete ? `“${pendingPermanentDelete.title}” will be permanently deleted and cannot be restored.` : ""}
+        confirmLabel="Delete permanently"
+        isConfirming={Boolean(pendingPermanentDelete && busyTaskIds.includes(pendingPermanentDelete.id))}
+        onConfirm={confirmPermanentDelete}
+        onCancel={() => setPendingPermanentDelete(null)}
+      />
     </section>
   );
 }

@@ -6,9 +6,9 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import Sidebar from "./Sidebar";
+import ConfirmDialog from "./ConfirmDialog";
 import StatCard from "./StatCard";
 import TaskList from "./TaskList";
 import TaskForm from "./TaskForm";
@@ -21,7 +21,11 @@ import FocusNotificationsSetting from "./FocusNotificationsSetting";
 import WeeklyWorkInsights from "./WeeklyWorkInsights";
 import DeletedHistory from "./DeletedHistory";
 import { decodeVapidPublicKey } from "@/lib/push-client";
-import { notifyFocusSessionCompleted } from "@/lib/focus-alert-client";
+import {
+  getLocalFocusAlertPreference,
+  notifyFocusSessionCompleted,
+  setLocalFocusAlertPreference,
+} from "@/lib/focus-alert-client";
 import { buildFocusCompletionNotification } from "@/lib/focus-notifications";
 import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 import { getLocalDateKey } from "@/lib/weekly-work";
@@ -30,38 +34,13 @@ const viewTitles = {
   dashboard: "Dashboard",
   calendar: "Calendar",
   focus: "Focus Tracker",
+  dueToday: "Due Today",
   all: "My Tasks",
   PENDING: "Pending Tasks",
   IN_PROGRESS: "In Progress",
   COMPLETED: "Completed Tasks",
   deleted: "Deleted History",
 };
-
-const themePreferenceKey = "taskmanage-theme";
-const themePreferenceListeners = new Set();
-
-function subscribeToThemePreference(listener) {
-  themePreferenceListeners.add(listener);
-  window.addEventListener("storage", listener);
-
-  return () => {
-    themePreferenceListeners.delete(listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
-function getThemePreference() {
-  return window.localStorage.getItem(themePreferenceKey) === "dark";
-}
-
-function getServerThemePreference() {
-  return false;
-}
-
-function saveThemePreference(isDarkMode) {
-  window.localStorage.setItem(themePreferenceKey, isDarkMode ? "dark" : "light");
-  themePreferenceListeners.forEach((listener) => listener());
-}
 
 async function readTaskResponse(response, fallbackError = "The task request failed.") {
   let data;
@@ -96,19 +75,11 @@ function CurrentDateTime({ currentTime, timeZone }) {
     minute: "2-digit",
   }).format(currentTime);
 
-  if (!isTimeZoneReady) {
-    return (
-      <main className="mx-auto w-full max-w-5xl px-4 py-12 text-center text-sm text-slate-600">
-        Loading your time zone...
-      </main>
-    );
-  }
-
   return (
     <time
       dateTime={currentTime.toISOString()}
       aria-label={`Current date and time in ${timeZone}: ${formattedDateTime}`}
-      className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm sm:self-auto"
+      className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-200 bg-card px-3 py-2 text-xs font-medium text-slate-600 shadow-sm sm:self-auto"
     >
       <svg
         aria-hidden="true"
@@ -128,15 +99,14 @@ function CurrentDateTime({ currentTime, timeZone }) {
 
 export default function Home() {
   const [tasks, setTasks] = useState([]);
+  const [deletedTaskCount, setDeletedTaskCount] = useState(0);
   const [activeView, setActiveView] = useState("dashboard");
-  const isDarkMode = useSyncExternalStore(
-    subscribeToThemePreference,
-    getThemePreference,
-    getServerThemePreference,
-  );
   const [searchInput, setSearchInput] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("ALL");
   const [formVersion, setFormVersion] = useState(0);
+  const [busyTaskIds, setBusyTaskIds] = useState([]);
+  const [pendingDeleteTask, setPendingDeleteTask] = useState(null);
+  const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [activityRefreshKey, setActivityRefreshKey] = useState(0);
   const [focusRefreshKey, setFocusRefreshKey] = useState(0);
@@ -153,7 +123,9 @@ export default function Home() {
   const [recentlyCompletedTaskId, setRecentlyCompletedTaskId] = useState(null);
   const [reminderNotice, setReminderNotice] = useState("");
   const [isBusy, setIsBusy] = useState(false);
+  const isBusyRef = useRef(isBusy);
   const [pushRemindersEnabled, setPushRemindersEnabled] = useState(false);
+  const [focusNotificationsEnabled, setFocusNotificationsEnabled] = useState(false);
   const [isLoadingNotifications, setIsLoadingNotifications] = useState(true);
   const [isSavingNotifications, setIsSavingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState("");
@@ -161,6 +133,69 @@ export default function Home() {
   const [isTimeZoneReady, setIsTimeZoneReady] = useState(false);
   const [currentTime, setCurrentTime] = useState(() => new Date());
   const today = getLocalDateKey(currentTime, timeZone) ?? "";
+
+  useEffect(() => {
+    isBusyRef.current = isBusy;
+  }, [isBusy]);
+
+  useEffect(() => {
+    if (!isCreateTaskOpen) return undefined;
+    const previousFocus = document.activeElement;
+    const drawer = document.getElementById("create-task-drawer");
+    drawer?.querySelector("input, select, textarea, button")?.focus();
+    function handleKeyDown(event) {
+      if (event.key === "Escape" && !isBusyRef.current) setIsCreateTaskOpen(false);
+      if (event.key === "Tab" && drawer) {
+        const focusable = [...drawer.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, [isCreateTaskOpen]);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    async function loadDeletedTaskCount() {
+      try {
+        const response = await fetch("/api/tasks/deleted", { cache: "no-store" });
+        const data = await readTaskResponse(response, "Could not load Deleted History.");
+        if (isCurrent && Array.isArray(data.tasks)) {
+          setDeletedTaskCount(data.tasks.length);
+        }
+      } catch {
+        // Keep navigation usable when the deleted task count is unavailable.
+      }
+    }
+
+    loadDeletedTaskCount();
+    const intervalId = window.setInterval(loadDeletedTaskCount, 60_000);
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "visible") loadDeletedTaskCount();
+    };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => {
+      isCurrent = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+    };
+  }, []);
   const handleFocusSessionsChanged = useCallback(() => {
     setFocusRefreshKey((current) => current + 1);
   }, []);
@@ -319,17 +354,25 @@ export default function Home() {
         if (!response.ok) {
           if (response.status === 409) {
             try {
-              const latestResponse = await fetch("/api/focus", { cache: "no-store" });
+              const sessionDate = getLocalDateKey(
+                activeFocusSession.startedAt,
+                timeZone,
+              );
+              const latestResponse = await fetch(
+                `/api/focus?date=${encodeURIComponent(sessionDate)}`,
+                { cache: "no-store" },
+              );
               if (latestResponse.ok) {
                 const latestData = await latestResponse.json();
-                const finishedMatch =
-                  latestData?.justFinishedSession ??
-                  latestData?.sessions?.find(
-                    (item) =>
-                      item.id === activeFocusSession.id &&
-                      item.status === "FINISHED" &&
-                      item.elapsedSeconds >= item.plannedDurationMinutes * 60,
-                  );
+                const finishedMatch = [
+                  latestData?.justFinishedSession,
+                  ...(latestData?.sessions ?? []),
+                ].find(
+                  (item) =>
+                    item?.id === activeFocusSession.id &&
+                    item.status === "FINISHED" &&
+                    item.elapsedSeconds >= item.plannedDurationMinutes * 60,
+                );
                 if (finishedMatch) {
                   handleFocusSessionCompleted(finishedMatch);
                 }
@@ -348,8 +391,13 @@ export default function Home() {
         }
 
         const data = await response.json();
-        const completedSession = data?.session ?? activeFocusSession;
-        handleFocusSessionCompleted(completedSession);
+        if (data?.ended) {
+          const completedSession = data.session ?? activeFocusSession;
+          handleFocusSessionCompleted(completedSession);
+        }
+        setActiveFocusSession((current) =>
+          current?.id === activeFocusSession.id ? null : current,
+        );
         setFocusReloadKey((current) => current + 1);
       } catch {
         endingFocusSessionIdRef.current = null;
@@ -397,6 +445,7 @@ export default function Home() {
     activeFocusSession,
     focusClockOffsetMs,
     handleFocusSessionCompleted,
+    timeZone,
   ]);
 
   useEffect(() => {
@@ -404,8 +453,12 @@ export default function Home() {
       return undefined;
     }
 
-    const previousTitle = document.title;
-    document.title = `Focus Complete! – ${previousTitle}`;
+    const completionPrefix = "Focus Complete! – ";
+    const previousTitle = document.title.replace(
+      /^(?:Focus Complete! – )+/,
+      "",
+    );
+    document.title = `${completionPrefix}${previousTitle}`;
     return () => {
       document.title = previousTitle;
     };
@@ -436,6 +489,12 @@ export default function Home() {
     async function loadNotificationSubscription() {
       try {
         if (!("serviceWorker" in navigator)) {
+          setPushRemindersEnabled(false);
+          setFocusNotificationsEnabled(
+            "Notification" in window &&
+              Notification.permission === "granted" &&
+              getLocalFocusAlertPreference(),
+          );
           return;
         }
 
@@ -443,6 +502,11 @@ export default function Home() {
         const subscription = await registration?.pushManager.getSubscription();
         if (!subscription) {
           setPushRemindersEnabled(false);
+          setFocusNotificationsEnabled(
+            "Notification" in window &&
+              Notification.permission === "granted" &&
+              getLocalFocusAlertPreference(),
+          );
           return;
         }
 
@@ -455,6 +519,8 @@ export default function Home() {
           "Could not read browser notification settings.",
         );
         setPushRemindersEnabled(settings.taskRemindersEnabled);
+        setFocusNotificationsEnabled(settings.focusNotificationsEnabled);
+        setLocalFocusAlertPreference(settings.focusNotificationsEnabled);
       } catch (error) {
         setNotificationError(
           getErrorMessage(error, "Could not read browser notification settings."),
@@ -512,8 +578,12 @@ export default function Home() {
       pending: tasks.filter((task) => task.status === "PENDING").length,
       inProgress: tasks.filter((task) => task.status === "IN_PROGRESS").length,
       completed: tasks.filter((task) => task.status === "COMPLETED").length,
+      dueToday: tasks.filter(
+        (task) => task.dueDate === today && task.status !== "COMPLETED",
+      ).length,
+      deleted: deletedTaskCount,
     }),
-    [tasks],
+    [deletedTaskCount, tasks, today],
   );
   const completionPercent =
     taskCounts.total === 0
@@ -527,6 +597,9 @@ export default function Home() {
       const matchesView =
         activeView === "dashboard" ||
         activeView === "all" ||
+        (activeView === "dueToday" &&
+          task.dueDate === today &&
+          task.status !== "COMPLETED") ||
         task.status === activeView ||
         task.id === recentlyCompletedTaskId;
       const matchesSearch =
@@ -538,7 +611,7 @@ export default function Home() {
 
       return matchesView && matchesSearch && matchesPriority;
     });
-  }, [tasks, activeView, searchInput, priorityFilter, recentlyCompletedTaskId]);
+  }, [tasks, activeView, searchInput, priorityFilter, recentlyCompletedTaskId, today]);
 
   async function addTask(taskDetails) {
     setActionError("");
@@ -557,7 +630,9 @@ export default function Home() {
       setTasks((currentTasks) => [task, ...currentTasks]);
       setFormVersion((currentVersion) => currentVersion + 1);
       setActivityRefreshKey((currentVersion) => currentVersion + 1);
+      setActionNotice("Task created.");
       setReminderNotice(data.reminderWarning || "");
+      setIsCreateTaskOpen(false);
       return true;
     } catch (error) {
       setActionError(getErrorMessage(error));
@@ -571,7 +646,7 @@ export default function Home() {
     setActionError("");
     setActionNotice("");
     setReminderNotice("");
-    setIsBusy(true);
+    setBusyTaskIds((current) => current.includes(id) ? current : [...current, id]);
 
     try {
       const response = await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
@@ -608,7 +683,7 @@ export default function Home() {
       setActionError(getErrorMessage(error));
       return false;
     } finally {
-      setIsBusy(false);
+      setBusyTaskIds((current) => current.filter((taskId) => taskId !== id));
     }
   }
 
@@ -641,38 +716,41 @@ export default function Home() {
     }
   }
 
-  async function deleteTask(id) {
+  function requestTaskDelete(id) {
     const task = tasks.find((item) => item.id === id);
-    if (
-      !task ||
-      !window.confirm(
-        `Move "${task.title}" to Deleted History? It will be permanently removed after 24 hours.`,
-      )
-    ) {
-      return;
-    }
+    if (task) setPendingDeleteTask(task);
+  }
+
+  async function confirmTaskDelete() {
+    const task = pendingDeleteTask;
+    if (!task) return;
 
     setActionError("");
-    setIsBusy(true);
+    setBusyTaskIds((current) => current.includes(task.id) ? current : [...current, task.id]);
 
     try {
-      const response = await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
         method: "DELETE",
       });
       if (!response.ok) {
         await readTaskResponse(response);
       }
 
-      setTasks((currentTasks) => currentTasks.filter((item) => item.id !== id));
+      setTasks((currentTasks) => currentTasks.filter((item) => item.id !== task.id));
+      setDeletedTaskCount((count) => count + 1);
       setActivityRefreshKey((currentVersion) => currentVersion + 1);
+      setPendingDeleteTask(null);
+      setActionNotice("Task moved to Deleted History.");
     } catch (error) {
       setActionError(getErrorMessage(error));
+      setPendingDeleteTask(null);
     } finally {
-      setIsBusy(false);
+      setBusyTaskIds((current) => current.filter((taskId) => taskId !== task.id));
     }
   }
 
   function restoreDeletedTask(task) {
+    setDeletedTaskCount((count) => Math.max(0, count - 1));
     setTasks((currentTasks) =>
       [...currentTasks.filter((currentTask) => currentTask.id !== task.id), task]
         .sort(
@@ -728,8 +806,13 @@ export default function Home() {
             subscription: subscription.toJSON(),
           }),
         });
-        await readTaskResponse(response, "Could not enable browser notifications.");
-        setPushRemindersEnabled(true);
+        const settings = await readTaskResponse(
+          response,
+          "Could not enable browser notifications.",
+        );
+        setPushRemindersEnabled(settings.taskRemindersEnabled);
+        setFocusNotificationsEnabled(settings.focusNotificationsEnabled);
+        setLocalFocusAlertPreference(settings.focusNotificationsEnabled);
       } else {
         const registration = await navigator.serviceWorker.getRegistration("/");
         const subscription = await registration?.pushManager.getSubscription();
@@ -746,11 +829,17 @@ export default function Home() {
             response,
             "Could not disable browser notifications.",
           );
+          setPushRemindersEnabled(result.taskRemindersEnabled);
+          setFocusNotificationsEnabled(result.focusNotificationsEnabled);
+          setLocalFocusAlertPreference(result.focusNotificationsEnabled);
           if (!result.retained) {
             await subscription.unsubscribe();
           }
         }
-        setPushRemindersEnabled(false);
+        if (!subscription) {
+          setPushRemindersEnabled(false);
+          setFocusNotificationsEnabled(false);
+        }
       }
     } catch (error) {
       setNotificationError(
@@ -767,30 +856,27 @@ export default function Home() {
     setActiveView("all");
   }
 
-  function toggleTheme() {
-    saveThemePreference(!isDarkMode);
-  }
-
   const hasActiveFilters =
     searchInput.trim() !== "" ||
     priorityFilter !== "ALL" ||
     (activeView !== "all" && activeView !== "dashboard");
 
-  return (
-    <div
-      className={`min-h-screen md:flex ${
-        isDarkMode
-          ? "dark-theme bg-slate-950 text-slate-100"
-          : "bg-slate-100 text-slate-900"
-      }`}
-    >
-      <Sidebar activeView={activeView} onNavigate={setActiveView} />
+  if (!isTimeZoneReady) {
+    return (
+      <main id="main-content" className="mx-auto w-full max-w-5xl px-4 py-12 text-center text-sm text-slate-600">
+        Loading your time zone...
+      </main>
+    );
+  }
 
-      <main id="main-content" className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+  return (
+    <div className="flex-1 bg-app text-primary md:flex">
+      <Sidebar activeView={activeView} onNavigate={setActiveView} counts={taskCounts} />
+
+      <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-24 pt-4 sm:px-6 sm:pb-28 lg:p-8 md:pb-8">
         <div className="mx-auto max-w-6xl">
           <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-sm font-medium text-blue-700">TaskManage</p>
               <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
                 {viewTitles[activeView]}
               </h1>
@@ -798,85 +884,20 @@ export default function Home() {
                 Keep your work organized and moving forward.
               </p>
             </div>
-            {activeView === "dashboard" && (
-              <div className="flex items-center gap-2 self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  aria-label={isDarkMode ? "Switch to light mode" : "Switch to night mode"}
-                  aria-pressed={isDarkMode}
-                  title={isDarkMode ? "Switch to light mode" : "Switch to night mode"}
-                  className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                >
-                  {isDarkMode ? (
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
-                      <circle cx="12" cy="12" r="4" />
-                      <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
-                    </svg>
-                  ) : (
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
-                      <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5a8.6 8.6 0 1 0 12 12Z" />
-                    </svg>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveView("all")}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-                >
-                  Create a task
-                </button>
-              </div>
-            )}
+            <div className="self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setIsCreateTaskOpen(true)}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                <span aria-hidden="true" className="text-lg leading-none">+</span>
+                New Task
+              </button>
+            </div>
             {activeView === "all" && (
               <CurrentDateTime currentTime={currentTime} timeZone={timeZone} />
             )}
           </header>
-
-          {actionError && (
-            <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-              {actionError}
-            </p>
-          )}
-          {(actionNotice || undoCompletion) && (
-            <div role="status" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
-              {actionNotice && <span>{actionNotice}</span>}
-              {undoCompletion && (
-                <button
-                  type="button"
-                  onClick={undoTaskCompletion}
-                  disabled={isBusy}
-                  className="font-semibold underline underline-offset-2 hover:text-emerald-950 disabled:opacity-60"
-                >
-                  Undo
-                </button>
-              )}
-            </div>
-          )}
-          {reminderNotice && (
-            <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-              {reminderNotice}
-            </p>
-          )}
-          {focusCompletionNotice && (
-            <div
-              role="status"
-              aria-live="assertive"
-              className="fixed right-4 bottom-4 left-4 z-50 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm text-blue-800 shadow-lg sm:left-auto sm:max-w-md"
-            >
-              <div>
-                <p className="font-semibold">{focusCompletionNotice.title}</p>
-                <p className="mt-0.5">{focusCompletionNotice.body}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setFocusCompletionNotice(null)}
-                className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
 
           {activeView === "deleted" ? (
             <DeletedHistory onRestore={restoreDeletedTask} timeZone={timeZone} />
@@ -891,7 +912,12 @@ export default function Home() {
           ) : activeView === "focus" ? (
             <>
               <WeeklyWorkInsights refreshKey={focusRefreshKey} timeZone={timeZone} />
-              <FocusNotificationsSetting className="mt-6" />
+              <FocusNotificationsSetting
+                className="mt-6"
+                enabled={focusNotificationsEnabled}
+                isLoading={isLoadingNotifications}
+                onEnabledChange={setFocusNotificationsEnabled}
+              />
               <FocusTracker
                 timeZone={timeZone}
                 onSessionsChanged={handleFocusSessionsChanged}
@@ -914,7 +940,7 @@ export default function Home() {
 
               <section
                 aria-labelledby="completion-progress-heading"
-                className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                className="mt-6 rounded-xl border border-slate-200 bg-card p-5 shadow-sm"
               >
                 <div className="flex items-center justify-between gap-4">
                   <h2
@@ -952,7 +978,7 @@ export default function Home() {
 
               <section
                 aria-labelledby="push-reminders-heading"
-                className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                className="mt-6 rounded-xl border border-slate-200 bg-card p-5 shadow-sm"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -960,9 +986,9 @@ export default function Home() {
                       Task reminders
                     </h2>
                     <p className="mt-1 text-sm text-slate-600">
-                      Get a notification around 9:00 a.m. IST, one day before an unfinished
-                      task is due. If you add a task due tomorrow during or after the
-                      daily check window, you’ll get its reminder immediately. Allow
+                      Get a notification after 8:30 a.m. in {timeZone}, one day before an unfinished
+                      task is due. If you add a task due tomorrow after that time,
+                      you get its reminder immediately. Allow
                       notifications when your browser asks.
                     </p>
                   </div>
@@ -992,22 +1018,15 @@ export default function Home() {
                 </p>
               </section>
 
-              <FocusNotificationsSetting />
+              <FocusNotificationsSetting
+                enabled={focusNotificationsEnabled}
+                isLoading={isLoadingNotifications}
+                onEnabledChange={setFocusNotificationsEnabled}
+              />
 
               <RecentActivity refreshKey={activityRefreshKey} timeZone={timeZone} />
             </>
-          ) : (
-            <section aria-labelledby="create-task-heading" className="mt-8">
-              <h2 id="create-task-heading" className="mb-3 text-lg font-semibold text-slate-900">
-                Create a task
-              </h2>
-              <TaskForm
-                key={formVersion}
-                onSubmit={addTask}
-                isSubmitting={isBusy}
-              />
-            </section>
-          )}
+          ) : null}
 
           {activeView !== "calendar" &&
             activeView !== "dashboard" &&
@@ -1031,14 +1050,14 @@ export default function Home() {
                   placeholder="Search title or description"
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
-                  className="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="min-w-0 rounded-lg border border-slate-300 bg-card px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
                 <label className="sr-only" htmlFor="priority-filter">Filter by priority</label>
                 <select
                   id="priority-filter"
                   value={priorityFilter}
                   onChange={(event) => setPriorityFilter(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="rounded-lg border border-slate-300 bg-card px-3 py-2 text-sm"
                 >
                   <option value="ALL">All priorities</option>
                   <option value="HIGH">High priority</option>
@@ -1049,7 +1068,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={clearFilters}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    className="rounded-lg border border-slate-300 bg-card px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                   >
                     Clear filters
                   </button>
@@ -1066,9 +1085,9 @@ export default function Home() {
               isLoading={isLoading}
               loadError={loadError}
               onRetry={() => setReloadVersion((version) => version + 1)}
-              isBusy={isBusy}
+              busyTaskIds={busyTaskIds}
               onSave={updateTask}
-              onDelete={deleteTask}
+              onDelete={requestTaskDelete}
               onToggleComplete={toggleTaskCompletion}
               showCelebrationForTaskId={recentlyCompletedTaskId}
             />
@@ -1076,6 +1095,105 @@ export default function Home() {
           )}
         </div>
       </main>
+
+      {isCreateTaskOpen && (
+        <div className="fixed inset-0 z-[60]">
+          <button
+            type="button"
+            aria-label="Close new task form"
+            onClick={() => !isBusy && setIsCreateTaskOpen(false)}
+            className="absolute inset-0 bg-black/45"
+          />
+          <aside
+            id="create-task-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-task-heading"
+            className="absolute inset-y-0 right-0 w-full max-w-2xl overflow-y-auto border-l border-subtle bg-app p-4 shadow-2xl sm:p-6"
+          >
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <h2 id="create-task-heading" className="text-xl font-semibold text-primary">
+                New Task
+              </h2>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => setIsCreateTaskOpen(false)}
+                className="rounded-lg border border-subtle px-3 py-2 text-sm font-medium text-secondary hover:bg-surface disabled:opacity-60"
+              >
+                Close
+              </button>
+            </div>
+            <TaskForm
+              key={formVersion}
+              onSubmit={addTask}
+              isSubmitting={isBusy}
+              autoFocusTitle
+            />
+          </aside>
+        </div>
+      )}
+
+      {(actionError || actionNotice || undoCompletion || reminderNotice || focusCompletionNotice) && (
+        <div
+          aria-live="polite"
+          className="fixed right-4 bottom-24 left-4 z-[65] space-y-2 md:bottom-4 md:left-auto md:w-full md:max-w-md"
+        >
+          {actionError && (
+            <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-card p-4 text-sm text-accent-red shadow-lg">
+              <span>{actionError}</span>
+              <button type="button" onClick={() => setActionError("")} aria-label="Dismiss error" className="font-semibold">×</button>
+            </div>
+          )}
+          {(actionNotice || undoCompletion) && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-200 bg-card p-4 text-sm text-green-800 shadow-lg">
+              {actionNotice && <span>{actionNotice}</span>}
+              {undoCompletion && (
+                <button
+                  type="button"
+                  onClick={undoTaskCompletion}
+                  disabled={busyTaskIds.includes(undoCompletion.taskId)}
+                  className="font-semibold underline underline-offset-2 disabled:opacity-60"
+                >
+                  Undo
+                </button>
+              )}
+              <button type="button" onClick={() => { setActionNotice(""); setUndoCompletion(null); }} aria-label="Dismiss notice" className="font-semibold">×</button>
+            </div>
+          )}
+          {reminderNotice && (
+            <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-card p-4 text-sm text-accent-amber shadow-lg">
+              <span>{reminderNotice}</span>
+              <button type="button" onClick={() => setReminderNotice("")} aria-label="Dismiss reminder notice" className="font-semibold">×</button>
+            </div>
+          )}
+          {focusCompletionNotice && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-card p-4 text-sm text-blue-800 shadow-lg">
+              <div>
+                <p className="font-semibold">{focusCompletionNotice.title}</p>
+                <p className="mt-0.5">{focusCompletionNotice.body}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFocusCompletionNotice(null)}
+                className="rounded-lg border border-blue-300 px-3 py-1.5 text-xs font-semibold hover:bg-blue-100"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteTask)}
+        title="Move task to Deleted History?"
+        description={pendingDeleteTask ? `“${pendingDeleteTask.title}” will stay in Deleted History for 24 hours before permanent removal.` : ""}
+        confirmLabel="Move to Deleted"
+        isConfirming={Boolean(pendingDeleteTask && busyTaskIds.includes(pendingDeleteTask.id))}
+        onConfirm={confirmTaskDelete}
+        onCancel={() => setPendingDeleteTask(null)}
+      />
     </div>
   );
 }

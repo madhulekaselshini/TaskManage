@@ -31,7 +31,7 @@ Prerequisites: Node.js and a Supabase project.
    npm run dev
    ```
 
-`db:migrate` requires the Supabase project to be available. It applies the checked-in migrations to the project's `public` schema. The generated Prisma Client is written to the ignored `generated/prisma` directory.
+`db:migrate` requires the Supabase project to be available. It applies the checked-in migrations to the project's `public` schema. `db:generate` writes the JavaScript Prisma Client into `node_modules/@prisma/client` for use by Next.js and standalone Node scripts.
 Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately creating a new migration during development.
 
 ## Next.js scripts
@@ -62,6 +62,11 @@ The Calendar page displays tasks with due dates in a month grid. Use the month
 controls to browse, and select **Today** to return to the current month. Tasks
 without due dates are not placed on the calendar.
 
+TaskManage detects the browser's IANA time zone on the first authenticated load
+and saves it to the user's profile. UTC is used until that value is saved. Task
+dates, overdue checks, recurrence, streaks, focus reports, quotes, and reminders
+then use the saved time zone; locale-specific date formatting follows the browser.
+
 ## Focus Tracker
 
 The Focus Tracker saves each user's preferred session duration and daily
@@ -71,20 +76,20 @@ finished session with its checkbox to include its actual focused time in the
 daily total. Manual focus blocks use the preferred duration: check a block to
 add that many minutes, or use **+** to add another block. Manual entries are
 labeled **Manually Recorded** and can be unchecked to remove their time from
-the total. Daily reports use India Standard Time and can be viewed by date.
+the total. Daily reports use the user's saved time zone and can be viewed by date.
 Apply the checked-in migrations with `npm run db:migrate` before using this
 feature.
 
 The Focus Tracker also includes Weekly Work Insights. Its Monday-to-Sunday
 chart combines completed timer sessions and manually recorded sessions without
-double-counting, groups timer sessions by the browser's local date, and shows
+double-counting, groups timer sessions by the user's saved time zone, and shows
 the total, seven-day average, most productive day, and selected-day sessions.
 Use **Previous** to browse earlier weeks and **This week** to return.
 
 ## Daily streaks
 
 The Dashboard tracks current and best streaks when at least one task is completed
-each day, using India Standard Time. Completion dates are tracked from the date
+each day, using the user's saved time zone. Completion dates are tracked from the date
 the streak migration is deployed; older completions are not backfilled.
 
 ## Appearance
@@ -95,7 +100,7 @@ The selection is saved in the current browser.
 ## Quote of the day
 
 The Dashboard displays one of five motivational quotes with its author. The
-quotes rotate daily according to the browser's local calendar date.
+quotes rotate daily according to the user's saved calendar date.
 
 ## Recent activity
 
@@ -106,9 +111,9 @@ when its database migration is deployed; earlier actions are not backfilled.
 
 ## Browser push notifications
 
-Task reminders and Focus session completion alerts have separate controls and can share one browser subscription. Task reminders are sent by the existing daily Vercel cron at 9:00 a.m. India Standard Time (IST), for unfinished tasks due the next day. If a user creates or changes an unfinished task to be due tomorrow during or after the reminder window, the app sends that reminder immediately instead.
+Task reminders and Focus session completion alerts have separate controls and can share one browser subscription. The GitHub Actions workflow checks reminders every five minutes and sends them after 8:30 a.m. in each user's saved time zone for unfinished tasks due the next day. If a user creates or changes an unfinished task to be due tomorrow during or after that window, the app sends the reminder immediately instead.
 
-Focus completion alerts are checked by a protected API endpoint every five minutes through the GitHub Actions workflow at `.github/workflows/focus-notifications.yml`. This avoids using a daily-only Vercel Hobby cron for a time-sensitive feature. The worker processes up to ten due sessions per run; a large simultaneous backlog may take later runs to drain. Delivery is approximate: a focus alert will normally be queued within about five minutes after the scheduled end, but GitHub may delay or drop scheduled workflow runs during high load, and push services or devices can add further delay. A successful response from a push service means it accepted the notification; it does not prove that the browser or operating system displayed it. Vercel Hobby cron is limited to once daily with up to 59 minutes of scheduling variance; Vercel Pro supports per-minute schedules. See [Vercel Cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing) and [GitHub scheduled workflows](https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#schedule).
+Focus completion alerts and task reminders are checked by protected API endpoints every five minutes through the GitHub Actions workflow at `.github/workflows/focus-notifications.yml`. The focus worker processes up to ten due sessions per run; a large simultaneous backlog may take later runs to drain. Delivery is approximate: GitHub may delay or drop scheduled workflow runs during high load, and push services or devices can add further delay. A successful response from a push service means it accepted the notification; it does not prove that the browser or operating system displayed it. See [GitHub scheduled workflows](https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#schedule).
 
 To enable reminders in production:
 
@@ -136,7 +141,7 @@ To enable reminders in production:
    ```
 
    Run this from the `taskmanage` directory with `DATABASE_URL` set to the production Supabase Session Pooler URI. Keep the URI and all notification secrets private.
-4. Deploy the application to Vercel. The checked-in `vercel.json` continues to schedule only the daily task-reminder endpoint.
+4. Deploy the application to Vercel. The checked-in `vercel.json` provides a daily fallback check for task reminders; GitHub Actions performs the five-minute checks needed for user-local reminder times.
 5. In the GitHub repository settings, add Actions secrets:
    - `FOCUS_NOTIFICATION_CRON_URL` — the deployed URL ending in `/api/cron/focus-notifications`
    - `CRON_SECRET` — the same value configured in Vercel

@@ -116,7 +116,6 @@ export async function requestFocusNotificationPermission() {
   }
 
   if (Notification.permission === "granted") {
-    setLocalFocusAlertPreference(true);
     getReadyServiceWorkerRegistration().catch(() => {});
     return "granted";
   }
@@ -128,7 +127,6 @@ export async function requestFocusNotificationPermission() {
   try {
     const permission = await Notification.requestPermission();
     if (permission === "granted") {
-      setLocalFocusAlertPreference(true);
       getReadyServiceWorkerRegistration().catch(() => {});
     }
     return permission;
@@ -137,7 +135,7 @@ export async function requestFocusNotificationPermission() {
   }
 }
 
-export function playFocusCompletionChime() {
+export async function playFocusCompletionChime() {
   if (typeof window === "undefined") {
     return;
   }
@@ -149,6 +147,7 @@ export function playFocusCompletionChime() {
 
   try {
     const context = new AudioCtx();
+    await context.resume();
     const now = context.currentTime;
     const notes = [
       { frequency: 587.33, start: 0, duration: 0.18 },
@@ -194,7 +193,7 @@ export async function showBrowserFocusNotification(payload) {
     icon: "/icon.svg",
     badge: "/icon.svg",
     tag: payload.tag,
-    renotify: true,
+    renotify: false,
     requireInteraction: true,
     data: { url: payload.url || "/" },
   };
@@ -227,13 +226,17 @@ export async function showBrowserFocusNotification(payload) {
 }
 
 export async function notifyFocusSessionCompleted(session) {
-  if (!session?.id || hasNotifiedFocusSession(session.id)) {
+  if (
+    !session?.id ||
+    !getLocalFocusAlertPreference() ||
+    hasNotifiedFocusSession(session.id)
+  ) {
     return null;
   }
 
   rememberNotifiedSession(session.id);
   const payload = buildFocusCompletionNotification(session);
-  playFocusCompletionChime();
+  await playFocusCompletionChime();
   await showBrowserFocusNotification(payload);
   return payload;
 }

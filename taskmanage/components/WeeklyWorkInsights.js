@@ -4,7 +4,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from "react";
 import {
   addCalendarDays,
@@ -13,21 +12,11 @@ import {
   summarizeWeeklyWork,
 } from "@/lib/weekly-work";
 
-function subscribeToBrowserWeek() {
-  return () => {};
-}
-
-function getBrowserWeekContext() {
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const todayDate = getLocalDateKey(new Date(), timeZone);
-  return `${timeZone}|${todayDate}|${getMondayDateKey(todayDate)}`;
-}
-
-function getServerWeekContext() {
-  return "";
-}
-
 function formatFocusTime(seconds) {
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;
@@ -44,22 +33,22 @@ function formatFocusTime(seconds) {
 
 function dateFromKey(dateKey) {
   const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, month - 1, day, 12);
+  return new Date(Date.UTC(year, month - 1, day, 12));
 }
 
-function formatWeekRange(weekStart, weekEnd, timeZone) {
+function formatWeekRange(weekStart, weekEnd) {
   const endDate = addCalendarDays(weekEnd, -1);
   const start = dateFromKey(weekStart);
   const end = dateFromKey(endDate);
-  const rangeOptions = { timeZone, month: "long", day: "numeric" };
+  const rangeOptions = { timeZone: "UTC", month: "long", day: "numeric" };
   const startLabel = new Intl.DateTimeFormat(undefined, rangeOptions).format(start);
   const endLabel = new Intl.DateTimeFormat(undefined, rangeOptions).format(end);
   const startYear = new Intl.DateTimeFormat(undefined, {
-    timeZone,
+    timeZone: "UTC",
     year: "numeric",
   }).format(start);
   const endYear = new Intl.DateTimeFormat(undefined, {
-    timeZone,
+    timeZone: "UTC",
     year: "numeric",
   }).format(end);
 
@@ -68,15 +57,15 @@ function formatWeekRange(weekStart, weekEnd, timeZone) {
     : `${startLabel}, ${startYear} – ${endLabel}, ${endYear}`;
 }
 
-function formatDayName(dateKey, timeZone, weekday = "short") {
-  return new Intl.DateTimeFormat(undefined, { timeZone, weekday }).format(
+function formatDayName(dateKey, weekday = "short") {
+  return new Intl.DateTimeFormat(undefined, { timeZone: "UTC", weekday }).format(
     dateFromKey(dateKey),
   );
 }
 
-function formatDate(dateKey, timeZone) {
+function formatDate(dateKey) {
   return new Intl.DateTimeFormat(undefined, {
-    timeZone,
+    timeZone: "UTC",
     weekday: "long",
     month: "long",
     day: "numeric",
@@ -92,8 +81,8 @@ function formatClockTime(value, timeZone) {
   }).format(new Date(value));
 }
 
-async function requestWeeklySessions(weekStart, timeZone, signal) {
-  const params = new URLSearchParams({ weekStart, timeZone });
+async function requestWeeklySessions(weekStart, signal) {
+  const params = new URLSearchParams({ weekStart });
   const response = await fetch(`/api/focus/weekly?${params}`, {
     cache: "no-store",
     signal,
@@ -120,17 +109,12 @@ async function requestWeeklySessions(weekStart, timeZone, signal) {
   return data.sessions;
 }
 
-export default function WeeklyWorkInsights({ refreshKey = 0 }) {
-  const browserWeekContext = useSyncExternalStore(
-    subscribeToBrowserWeek,
-    getBrowserWeekContext,
-    getServerWeekContext,
-  );
-  const [timeZone, todayDate, currentWeekStart] = browserWeekContext
-    ? browserWeekContext.split("|")
-    : ["", "", ""];
+export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" }) {
+  const [now, setNow] = useState(() => new Date());
   const [weekOverride, setWeekOverride] = useState("");
   const [selectedDateOverride, setSelectedDateOverride] = useState("");
+  const todayDate = getLocalDateKey(now, timeZone) ?? "";
+  const currentWeekStart = getMondayDateKey(todayDate) ?? "";
   const weekStart = weekOverride || currentWeekStart;
   const selectedDate =
     selectedDateOverride ||
@@ -139,6 +123,11 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   useEffect(() => {
     if (!weekStart || !timeZone) {
@@ -154,7 +143,6 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
       try {
         const sessions = await requestWeeklySessions(
           weekStart,
-          timeZone,
           controller.signal,
         );
         const result = summarizeWeeklyWork(weekStart, timeZone, sessions);
@@ -237,18 +225,18 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
 
   function returnToCurrentWeek() {
     setWeekOverride("");
-    setSelectedDateOverride(todayDate);
+    setSelectedDateOverride("");
   }
 
   const weekLabel =
     summary && timeZone
-      ? formatWeekRange(summary.weekStart, summary.weekEnd, timeZone)
+      ? formatWeekRange(summary.weekStart, summary.weekEnd)
       : "Loading week...";
 
   return (
     <section
       aria-labelledby="weekly-work-insights-heading"
-      className="weekly-work-insights mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      className="weekly-work-insights mt-8 rounded-2xl border border-slate-200 bg-card p-5 shadow-sm sm:p-6"
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -336,7 +324,6 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
                 {summary.mostProductiveDay
                   ? formatDayName(
                       summary.mostProductiveDay.date,
-                      timeZone,
                       "long",
                     )
                   : "No completed work yet"}
@@ -386,7 +373,7 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
                         key={day.date}
                         type="button"
                         aria-pressed={selected}
-                        aria-label={`${formatDate(day.date, timeZone)}: ${formatFocusTime(day.totalSeconds)} worked`}
+                        aria-label={`${formatDate(day.date)}: ${formatFocusTime(day.totalSeconds)} worked`}
                         onClick={() => setSelectedDateOverride(day.date)}
                         className={`group flex min-w-0 flex-col items-center justify-end rounded-t-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 ${
                           selected ? "bg-violet-50/70" : "hover:bg-slate-50"
@@ -414,7 +401,7 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
                 >
                   {summary.days.map((day) => (
                     <span key={day.date}>
-                      {formatDayName(day.date, timeZone)}
+                      {formatDayName(day.date)}
                     </span>
                   ))}
                 </div>
@@ -432,7 +419,7 @@ export default function WeeklyWorkInsights({ refreshKey = 0 }) {
                   id="weekly-work-day-heading"
                   className="font-semibold text-slate-900"
                 >
-                  {formatDate(selectedDay.date, timeZone)}
+                  {formatDate(selectedDay.date)}
                 </h3>
                 <p className="text-sm font-semibold text-violet-700">
                   {formatFocusTime(selectedDay.totalSeconds)} completed

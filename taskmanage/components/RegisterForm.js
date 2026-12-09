@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { registerUser } from "../lib/auth-actions.js";
 import PasswordInput from "./PasswordInput";
 
@@ -8,6 +8,8 @@ const initialState = { error: "" };
 
 export default function RegisterForm() {
   const [state, formAction, pending] = useActionState(registerUser, initialState);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
 
   return (
     <form action={formAction} className="mt-6 space-y-4">
@@ -20,9 +22,11 @@ export default function RegisterForm() {
           name="name"
           type="text"
           autoComplete="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
           required
           maxLength={100}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          className="w-full rounded-lg border border-slate-300 bg-card px-3 py-2 text-primary outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
         />
       </div>
       <div>
@@ -34,9 +38,11 @@ export default function RegisterForm() {
           name="email"
           type="email"
           autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
           required
           maxLength={254}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          className="w-full rounded-lg border border-slate-300 bg-card px-3 py-2 text-primary outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
         />
       </div>
       <div>
@@ -48,10 +54,12 @@ export default function RegisterForm() {
           name="password"
           autoComplete="new-password"
           minLength={8}
-          maxLength={72}
+          maxUtf8Bytes={72}
           required
         />
-        <p className="mt-1 text-xs text-slate-500">Use at least 8 characters.</p>
+        <p className="mt-1 text-xs text-slate-500">
+          Use at least 8 characters and no more than 72 UTF-8 bytes.
+        </p>
       </div>
       <div>
         <label htmlFor="register-confirm-password" className="mb-1 block text-sm font-medium text-slate-700">
@@ -62,7 +70,7 @@ export default function RegisterForm() {
           name="confirmPassword"
           autoComplete="new-password"
           minLength={8}
-          maxLength={72}
+          maxUtf8Bytes={72}
           required
         />
       </div>

@@ -3,8 +3,8 @@
 import { Buffer } from "node:buffer";
 import { hash } from "bcryptjs";
 import { CredentialsSignin } from "next-auth";
-import { Prisma } from "../generated/prisma/client.ts";
-import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { signIn, signOut } from "../auth.js";
 import { prisma } from "./prisma.js";
 
@@ -15,31 +15,44 @@ function getString(formData, key) {
   return typeof value === "string" ? value : "";
 }
 
+function registrationError(error, name, email) {
+  return { error, name, email };
+}
+
 export async function registerUser(_previousState, formData) {
-  const name = getString(formData, "name").trim();
-  const email = getString(formData, "email").trim().toLowerCase();
+  const enteredName = getString(formData, "name");
+  const enteredEmail = getString(formData, "email");
+  const name = enteredName.trim();
+  const email = enteredEmail.trim().toLowerCase();
   const password = getString(formData, "password");
   const confirmPassword = getString(formData, "confirmPassword");
 
   if (!name || name.length > 100) {
-    return { error: "Enter a name of 1 to 100 characters." };
+    return registrationError(
+      "Enter a name of 1 to 100 characters.",
+      enteredName,
+      enteredEmail,
+    );
   }
 
   if (email.length > 254 || !emailPattern.test(email)) {
-    return { error: "Enter a valid email address." };
+    return registrationError("Enter a valid email address.", enteredName, enteredEmail);
   }
 
   if (password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
-    return { error: "Use a password of at least 8 characters and at most 72 bytes." };
+    return registrationError(
+      "Use a password of at least 8 characters and at most 72 bytes.",
+      enteredName,
+      enteredEmail,
+    );
   }
 
   if (password !== confirmPassword) {
-    return { error: "The passwords do not match." };
+    return registrationError("The passwords do not match.", enteredName, enteredEmail);
   }
 
-  const passwordHash = await hash(password, 12);
-
   try {
+    const passwordHash = await hash(password, 12);
     await prisma.user.create({
       data: { name, email, passwordHash },
     });
@@ -48,17 +61,27 @@ export async function registerUser(_previousState, formData) {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      return { error: "An account with this email already exists." };
+      return registrationError(
+        "An account with this email already exists.",
+        enteredName,
+        enteredEmail,
+      );
     }
 
-    throw error;
+    console.error("Registration failed.", error);
+    return registrationError(
+      "Could not create your account. Please try again.",
+      enteredName,
+      enteredEmail,
+    );
   }
 
   redirect("/login?registered=1");
 }
 
 export async function loginUser(_previousState, formData) {
-  const email = getString(formData, "email").trim().toLowerCase();
+  const enteredEmail = getString(formData, "email");
+  const email = enteredEmail.trim().toLowerCase();
   const password = getString(formData, "password");
 
   try {
@@ -68,16 +91,24 @@ export async function loginUser(_previousState, formData) {
       redirectTo: "/",
     });
   } catch (error) {
+    unstable_rethrow(error);
     if (error instanceof CredentialsSignin) {
-      return { error: "Email or password is incorrect." };
+      return { error: "Email or password is incorrect.", email: enteredEmail };
     }
 
-    throw error;
+    console.error("Login failed.", error);
+    return { error: "Could not sign in. Please try again.", email: enteredEmail };
   }
 
-  return { error: "Unable to sign in. Please try again." };
+  return { error: "Unable to sign in. Please try again.", email: enteredEmail };
 }
 
 export async function logoutUser() {
-  await signOut({ redirectTo: "/login" });
+  try {
+    await signOut({ redirectTo: "/login" });
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Logout failed.", error);
+    return { error: "Could not sign out. Please try again." };
+  }
 }

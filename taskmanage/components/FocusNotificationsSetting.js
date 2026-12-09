@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import { decodeVapidPublicKey } from "@/lib/push-client";
 import {
-  FOCUS_NOTIFICATION_CHANGE_EVENT,
-  getLocalFocusAlertPreference,
   playFocusCompletionChime,
   setLocalFocusAlertPreference,
   showBrowserFocusNotification,
@@ -26,9 +24,12 @@ async function readResponse(response, fallback) {
   return data;
 }
 
-export default function FocusNotificationsSetting({ className = "mt-4" }) {
-  const [enabled, setEnabled] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+export default function FocusNotificationsSetting({
+  className = "mt-4",
+  enabled,
+  isLoading,
+  onEnabledChange,
+}) {
   const [isSaving, setIsSaving] = useState(false);
   const [permissionState, setPermissionState] = useState("checking");
   const [error, setError] = useState("");
@@ -37,81 +38,27 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
 
   useEffect(() => {
     let active = true;
+    const permissionQuery =
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      navigator.permissions?.query
+        ? navigator.permissions.query({ name: "notifications" })
+        : Promise.resolve();
 
-    async function loadSetting() {
-      try {
-        const hasNotificationApi =
-          typeof window !== "undefined" && "Notification" in window;
+    permissionQuery
+      .catch(() => {})
+      .then(() => {
         if (active) {
           setPermissionState(
-            hasNotificationApi ? Notification.permission : "unsupported",
+            typeof window !== "undefined" && "Notification" in window
+              ? Notification.permission
+              : "unsupported",
           );
         }
-        const hasGrantedPermission =
-          hasNotificationApi && Notification.permission === "granted";
+      });
 
-        if ("serviceWorker" in navigator && "PushManager" in window) {
-          const registration = await navigator.serviceWorker.getRegistration("/");
-          const subscription = await registration?.pushManager.getSubscription();
-          if (subscription) {
-            const response = await fetch(
-              `/api/push-subscriptions?endpoint=${encodeURIComponent(subscription.endpoint)}`,
-              { cache: "no-store" },
-            );
-            const settings = await readResponse(
-              response,
-              "Could not read focus notification settings.",
-            );
-            if (active) {
-              const isFocusEnabled =
-                Boolean(settings.focusNotificationsEnabled) ||
-                (hasGrantedPermission && getLocalFocusAlertPreference());
-              setEnabled(isFocusEnabled);
-              if (settings.focusNotificationsEnabled) {
-                setLocalFocusAlertPreference(true);
-              }
-            }
-            return;
-          }
-        }
-
-        if (active) {
-          setEnabled(hasGrantedPermission && getLocalFocusAlertPreference());
-        }
-      } catch (cause) {
-        if (active) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Could not read focus notification settings.",
-          );
-        }
-      } finally {
-        if (active) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    loadSetting();
-    function handlePreferenceChange(event) {
-      if (active && typeof event.detail?.enabled === "boolean") {
-        setEnabled(event.detail.enabled);
-        if (typeof window !== "undefined" && "Notification" in window) {
-          setPermissionState(Notification.permission);
-        }
-      }
-    }
-    window.addEventListener(
-      FOCUS_NOTIFICATION_CHANGE_EVENT,
-      handlePreferenceChange,
-    );
     return () => {
       active = false;
-      window.removeEventListener(
-        FOCUS_NOTIFICATION_CHANGE_EVENT,
-        handlePreferenceChange,
-      );
     };
   }, []);
 
@@ -146,11 +93,6 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
           );
         }
 
-        setLocalFocusAlertPreference(true);
-        if ("serviceWorker" in navigator) {
-          await navigator.serviceWorker.register("/sw.js").catch(() => {});
-        }
-
         const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
         if (publicKey && supportsPush) {
           await navigator.serviceWorker.register("/sw.js");
@@ -169,17 +111,22 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
               subscription: subscription.toJSON(),
             }),
           });
-          await readResponse(response, "Could not enable focus notifications.");
+          const settings = await readResponse(
+            response,
+            "Could not enable focus notifications.",
+          );
+          setLocalFocusAlertPreference(true);
+          onEnabledChange?.(Boolean(settings.focusNotificationsEnabled));
           setNotice(
             "Focus notifications are on. You will be alerted as soon as a session ends.",
           );
         } else {
+          setLocalFocusAlertPreference(true);
+          onEnabledChange?.(true);
           setNotice(
             "Browser notifications are on while TaskManage is open.",
           );
         }
-
-        setEnabled(true);
       } else {
         setLocalFocusAlertPreference(false);
 
@@ -196,11 +143,13 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
             response,
             "Could not disable focus notifications.",
           );
+          onEnabledChange?.(Boolean(result.focusNotificationsEnabled));
           if (!result.retained) {
             await currentSubscription.unsubscribe();
           }
+        } else {
+          onEnabledChange?.(false);
         }
-        setEnabled(false);
       }
     } catch (cause) {
       setError(
@@ -242,7 +191,7 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
   return (
     <section
       aria-labelledby="focus-notifications-heading"
-      className={`${className} rounded-xl border border-slate-200 bg-white p-5 shadow-sm`.trim()}
+      className={`${className} rounded-xl border border-slate-200 bg-card p-5 shadow-sm`.trim()}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -264,7 +213,7 @@ export default function FocusNotificationsSetting({ className = "mt-4" }) {
             <button
               type="button"
               onClick={sendTestNotification}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-slate-300 bg-card px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Test alert
             </button>

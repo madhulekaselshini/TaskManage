@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { getTaskUserId, readJsonBody } from "@/lib/task-api";
 import { isValidTimeZone } from "@/lib/time-zone";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
-export async function POST(request) {
+async function handlePOST(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to save your time zone." }, { status: 401 });
@@ -18,11 +19,17 @@ export async function POST(request) {
     return Response.json({ error: "Provide a valid IANA time zone." }, { status: 400 });
   }
 
-  const user = await prisma.user.update({
+  await prisma.user.updateMany({
+    where: { id: userId, timeZoneInitialized: false },
+    data: { timeZone, timeZoneInitialized: true },
+  });
+
+  const user = await prisma.user.findUnique({
     where: { id: userId },
-    data: { timeZone },
     select: { timeZone: true },
   });
 
-  return Response.json({ timeZone: user.timeZone });
+  return Response.json({ timeZone: user?.timeZone ?? "UTC" });
 }
+
+export const POST = withJsonErrorHandling(handlePOST);

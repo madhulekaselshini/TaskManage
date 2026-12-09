@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getDeletedTaskCutoff, getDeletedTaskExpiresAt } from "@/lib/deleted-task-retention";
 import { getTaskUserId, toTaskResponse } from "@/lib/task-api";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
 const deletedTaskSelection = {
   id: true,
@@ -15,7 +16,7 @@ const deletedTaskSelection = {
   deletedAt: true,
 };
 
-export async function GET() {
+async function handleGET() {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json(
@@ -44,3 +45,5 @@ export async function GET() {
     })),
   });
 }
+
+export const GET = withJsonErrorHandling(handleGET);

@@ -27,6 +27,12 @@ const frequencyLabels = {
   MONTHLY: "Repeats monthly",
 };
 
+const priorityAccentColors = {
+  LOW: "var(--accent-green)",
+  MEDIUM: "var(--accent-amber)",
+  HIGH: "var(--accent-red)",
+};
+
 export default function TaskCard({
   task,
   today,
@@ -40,7 +46,8 @@ export default function TaskCard({
   const isOverdue =
     task.dueDate && task.dueDate < today && task.status !== "COMPLETED";
   const formattedDueDate = task.dueDate
-    ? new Date(`${task.dueDate}T00:00:00`).toLocaleDateString("en-US", {
+    ? new Date(`${task.dueDate}T12:00:00.000Z`).toLocaleDateString(undefined, {
+        timeZone: "UTC",
         year: "numeric",
         month: "short",
         day: "numeric",
@@ -58,6 +65,15 @@ export default function TaskCard({
     await onToggleComplete(task);
   }
 
+  function changeStatus(event) {
+    const nextStatus = event.target.value;
+    if (nextStatus === "COMPLETED" && task.status !== "COMPLETED") {
+      onToggleComplete(task);
+      return;
+    }
+    onSave(task.id, { status: nextStatus });
+  }
+
   if (isEditing) {
     return (
       <TaskForm
@@ -73,7 +89,10 @@ export default function TaskCard({
   }
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <article
+      className="rounded-lg border border-subtle border-l-4 bg-card p-4"
+      style={{ borderLeftColor: priorityAccentColors[task.priority] }}
+    >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-start gap-3">
@@ -98,6 +117,11 @@ export default function TaskCard({
             >
               {task.title}
             </h3>
+            {isBusy && (
+              <span role="status" className="text-xs font-medium text-muted">
+                Saving…
+              </span>
+            )}
             {showCelebration && (
               <span
                 role="status"
@@ -112,7 +136,7 @@ export default function TaskCard({
               {task.description}
             </p>
           )}
-          <p className={`mt-3 text-sm ${isOverdue ? "font-semibold text-red-600" : "text-slate-500"}`}>
+          <p className={`mt-3 text-sm ${isOverdue ? "font-semibold text-accent-red" : "text-slate-500"}`}>
             Due date: {formattedDueDate}{isOverdue ? " · Overdue" : ""}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -127,6 +151,20 @@ export default function TaskCard({
                 {frequencyLabels[task.frequency]}
               </span>
             )}
+            <label className="sr-only" htmlFor={`task-status-${task.id}`}>
+              Quick status for {task.title}
+            </label>
+            <select
+              id={`task-status-${task.id}`}
+              value={task.status}
+              onChange={changeStatus}
+              disabled={isBusy}
+              className="rounded-full border border-subtle bg-card px-2.5 py-1 text-xs font-medium text-secondary disabled:opacity-60"
+            >
+              <option value="PENDING">Pending</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="COMPLETED">Completed</option>
+            </select>
           </div>
         </div>
         <div className="flex shrink-0 gap-2">

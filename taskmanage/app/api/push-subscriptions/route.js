@@ -1,12 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { isValidPushSubscription } from "@/lib/task-reminders";
 import { getTaskUserId, readJsonBody } from "@/lib/task-api";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
 function getChannel(value) {
   return value === "focus" ? "focus" : value === undefined || value === "tasks" ? "tasks" : null;
 }
 
-export async function GET(request) {
+async function handleGET(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to check notification settings." }, { status: 401 });
@@ -34,7 +35,7 @@ export async function GET(request) {
   });
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to enable notifications." }, { status: 401 });
@@ -50,36 +51,70 @@ export async function POST(request) {
     return Response.json({ error: "The browser subscription is invalid." }, { status: 400 });
   }
 
-  const existing = await prisma.pushSubscription.findUnique({
-    where: { endpoint: subscription.endpoint },
-    select: { userId: true },
-  });
-  if (existing && existing.userId !== userId) {
-    return Response.json(
-      { error: "This browser subscription is already linked to another account." },
-      { status: 409 },
-    );
-  }
-
-  await prisma.$transaction(async (transaction) => {
-    await transaction.pushSubscription.upsert({
+  const settings = await prisma.$transaction(async (transaction) => {
+    const existing = await transaction.pushSubscription.findUnique({
       where: { endpoint: subscription.endpoint },
-      create: {
-        endpoint: subscription.endpoint,
-        p256dh: subscription.keys.p256dh,
-        auth: subscription.keys.auth,
-        userId,
-        taskRemindersEnabled: channel === "tasks",
-        focusNotificationsEnabled: channel === "focus",
-      },
-      update: {
-        p256dh: subscription.keys.p256dh,
-        auth: subscription.keys.auth,
-        ...(channel === "tasks"
-          ? { taskRemindersEnabled: true }
-          : { focusNotificationsEnabled: true }),
-      },
+      select: { userId: true },
     });
+    let subscriptionRecord;
+
+    if (existing && existing.userId !== userId) {
+      await transaction.focusSession.updateMany({
+        where: {
+          userId: existing.userId,
+          status: { in: ["RUNNING", "FINISHED"] },
+          notificationStatus: { in: ["PENDING", "PROCESSING"] },
+        },
+        data: {
+          notificationStatus: "CANCELED",
+          notificationClaimedAt: null,
+        },
+      });
+      subscriptionRecord = await transaction.pushSubscription.update({
+        where: { endpoint: subscription.endpoint },
+        data: {
+          userId,
+          p256dh: subscription.keys.p256dh,
+          auth: subscription.keys.auth,
+          taskRemindersEnabled: channel === "tasks",
+          focusNotificationsEnabled: channel === "focus",
+        },
+        select: {
+          taskRemindersEnabled: true,
+          focusNotificationsEnabled: true,
+        },
+      });
+    } else if (existing) {
+      subscriptionRecord = await transaction.pushSubscription.update({
+        where: { endpoint: subscription.endpoint },
+        data: {
+          p256dh: subscription.keys.p256dh,
+          auth: subscription.keys.auth,
+          ...(channel === "tasks"
+            ? { taskRemindersEnabled: true }
+            : { focusNotificationsEnabled: true }),
+        },
+        select: {
+          taskRemindersEnabled: true,
+          focusNotificationsEnabled: true,
+        },
+      });
+    } else {
+      subscriptionRecord = await transaction.pushSubscription.create({
+        data: {
+          endpoint: subscription.endpoint,
+          p256dh: subscription.keys.p256dh,
+          auth: subscription.keys.auth,
+          userId,
+          taskRemindersEnabled: channel === "tasks",
+          focusNotificationsEnabled: channel === "focus",
+        },
+        select: {
+          taskRemindersEnabled: true,
+          focusNotificationsEnabled: true,
+        },
+      });
+    }
 
     if (channel === "focus") {
       await transaction.focusSession.updateMany({
@@ -92,12 +127,14 @@ export async function POST(request) {
         data: { notificationStatus: "PENDING" },
       });
     }
+
+    return subscriptionRecord;
   });
 
-  return Response.json({ success: true }, { status: 201 });
+  return Response.json({ success: true, ...settings }, { status: 201 });
 }
 
-export async function DELETE(request) {
+async function handleDELETE(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to disable notifications." }, { status: 401 });
@@ -159,8 +196,16 @@ export async function DELETE(request) {
       }
     }
 
-    return { retained };
+    return {
+      retained,
+      taskRemindersEnabled: subscription?.taskRemindersEnabled ?? false,
+      focusNotificationsEnabled: subscription?.focusNotificationsEnabled ?? false,
+    };
   });
 
   return Response.json(result);
 }
+
+export const GET = withJsonErrorHandling(handleGET);
+export const POST = withJsonErrorHandling(handlePOST);
+export const DELETE = withJsonErrorHandling(handleDELETE);

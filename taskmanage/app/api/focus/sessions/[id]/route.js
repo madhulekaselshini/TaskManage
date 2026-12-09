@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { getTaskUserId, readJsonBody } from "@/lib/task-api";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
-export async function PATCH(request, { params }) {
+async function handlePATCH(request, { params }) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json(
@@ -54,3 +55,5 @@ export async function PATCH(request, { params }) {
     isCompleted: body.data.isCompleted,
   });
 }
+
+export const PATCH = withJsonErrorHandling(handlePATCH);

@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+import { Buffer } from "node:buffer";
 import { prisma } from "@/lib/prisma";
 import {
   configureFocusPush,
@@ -5,22 +7,28 @@ import {
   FOCUS_PUSH_MAX_ATTEMPTS,
   FOCUS_PUSH_STALE_CLAIM_MS,
 } from "@/lib/focus-push";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
 export const dynamic = "force-dynamic";
 
 const batchSize = 10;
 
-export async function GET(request) {
+function hasValidCronAuthorization(request, cronSecret) {
+  const expected = Buffer.from(`Bearer ${cronSecret}`, "utf8");
+  const provided = Buffer.from(request.headers.get("authorization") ?? "", "utf8");
+  return (
+    expected.length === provided.length &&
+    timingSafeEqual(expected, provided)
+  );
+}
+
+async function handleGET(request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
     return Response.json({ error: "CRON_SECRET is not configured." }, { status: 500 });
   }
-  if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+  if (!hasValidCronAuthorization(request, cronSecret)) {
     return Response.json({ error: "Unauthorized." }, { status: 401 });
-  }
-
-  if (!configureFocusPush()) {
-    return Response.json({ error: "Web push is not configured." }, { status: 500 });
   }
 
   const now = new Date();
@@ -57,6 +65,19 @@ export async function GET(request) {
       },
     });
     completed += result.count;
+  }
+
+  if (!configureFocusPush()) {
+    return Response.json(
+      {
+        error: "Web push is not configured.",
+        completed,
+        sent: 0,
+        failed: 0,
+        retried: 0,
+      },
+      { status: 500 },
+    );
   }
 
   await prisma.focusSession.updateMany({
@@ -117,3 +138,5 @@ export async function GET(request) {
 
   return Response.json({ completed, sent, failed, retried });
 }
+
+export const GET = withJsonErrorHandling(handleGET);

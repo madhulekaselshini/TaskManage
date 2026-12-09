@@ -1,3 +1,5 @@
+import { getLocalDateKey } from "./weekly-work.js";
+
 const dailyQuotes = [
   {
     text: "The secret of getting ahead is getting started.",
@@ -21,14 +23,17 @@ const dailyQuotes = [
   },
 ];
 
-export function getDailyQuote(date) {
+export function getDailyQuote(date, timeZone) {
   if (!(date instanceof Date) || !Number.isFinite(date.getTime())) {
     throw new TypeError("A valid date is required to select the daily quote.");
   }
 
+  const dateKey = timeZone ? getLocalDateKey(date, timeZone) : null;
+  const [year, month, day] = dateKey
+    ? dateKey.split("-").map(Number)
+    : [date.getFullYear(), date.getMonth() + 1, date.getDate()];
   const dayNumber = Math.floor(
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) /
-      (24 * 60 * 60 * 1000),
+    Date.UTC(year, month - 1, day) / (24 * 60 * 60 * 1000),
   );
   const quoteIndex =
     ((dayNumber % dailyQuotes.length) + dailyQuotes.length) % dailyQuotes.length;

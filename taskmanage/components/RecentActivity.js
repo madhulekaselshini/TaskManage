@@ -73,7 +73,7 @@ async function getActivities(signal) {
   return data.activities;
 }
 
-export default function RecentActivity({ refreshKey }) {
+export default function RecentActivity({ refreshKey, timeZone }) {
   const [activities, setActivities] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -119,7 +119,7 @@ export default function RecentActivity({ refreshKey }) {
   return (
     <section
       aria-labelledby="recent-activity-heading"
-      className="recent-activity mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+      className="recent-activity mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-card shadow-sm"
     >
       <div className="recent-activity-header flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white px-5 py-4 sm:px-6">
         <div className="flex items-center gap-3">
@@ -149,7 +149,7 @@ export default function RecentActivity({ refreshKey }) {
             </p>
           </div>
         </div>
-        <span className="hidden rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 sm:inline-flex">
+        <span className="hidden rounded-full border border-slate-200 bg-card px-3 py-1 text-xs font-medium text-slate-600 sm:inline-flex">
           Latest 10
         </span>
       </div>
@@ -214,7 +214,7 @@ export default function RecentActivity({ refreshKey }) {
             return (
               <li
                 key={activity.id}
-                className="recent-activity-item flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 transition-colors hover:border-slate-200 hover:bg-white sm:gap-4 sm:p-4"
+                className="recent-activity-item flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 transition-colors hover:border-slate-200 hover:bg-card sm:gap-4 sm:p-4"
               >
                 <span
                   aria-hidden="true"
@@ -241,7 +241,11 @@ export default function RecentActivity({ refreshKey }) {
                     </span>
                     <time
                       dateTime={activity.createdAt}
-                      title={new Date(activity.createdAt).toLocaleString()}
+                      title={new Intl.DateTimeFormat(undefined, {
+                        timeZone,
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(activity.createdAt))}
                       className="recent-activity-muted text-xs font-medium text-slate-500"
                     >
                       {formatRelativeTime(activity.createdAt, now)}

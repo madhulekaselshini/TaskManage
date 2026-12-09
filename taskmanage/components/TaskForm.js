@@ -18,6 +18,7 @@ export default function TaskForm({
   submitLabel = "Add task",
   idPrefix = "create-task",
   isSubmitting = false,
+  autoFocusTitle = false,
 }) {
   const [form, setForm] = useState({
     title: initialTask.title ?? "",
@@ -63,7 +64,7 @@ export default function TaskForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      className="space-y-4 rounded-xl border border-subtle bg-card p-5 shadow-sm"
     >
       <div>
         <label htmlFor={fieldId("title")} className="mb-1 block text-sm font-medium text-slate-700">
@@ -78,7 +79,8 @@ export default function TaskForm({
           maxLength={120}
           required
           autoComplete="off"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          autoFocus={autoFocusTitle}
+          className="w-full rounded-lg border border-subtle bg-card px-3 py-2 text-primary outline-none placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           placeholder="e.g. Prepare project proposal"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? fieldId("title-error") : undefined}
@@ -101,7 +103,7 @@ export default function TaskForm({
           onChange={updateField}
           rows={3}
           maxLength={1000}
-          className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          className="w-full resize-y rounded-lg border border-subtle bg-card px-3 py-2 text-primary outline-none placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           placeholder="Add helpful details"
         />
       </div>
@@ -116,7 +118,7 @@ export default function TaskForm({
             name="status"
             value={form.status}
             onChange={updateField}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+            className="w-full rounded-lg border border-subtle bg-card px-3 py-2 text-primary"
           >
             <option value="PENDING">Pending</option>
             <option value="IN_PROGRESS">In Progress</option>
@@ -132,7 +134,7 @@ export default function TaskForm({
             name="priority"
             value={form.priority}
             onChange={updateField}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+            className="w-full rounded-lg border border-subtle bg-card px-3 py-2 text-primary"
           >
             <option value="LOW">Low</option>
             <option value="MEDIUM">Medium</option>
@@ -148,7 +150,7 @@ export default function TaskForm({
             name="frequency"
             value={form.frequency}
             onChange={updateField}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+            className="w-full rounded-lg border border-subtle bg-card px-3 py-2 text-primary"
           >
             <option value="NONE">Does not repeat</option>
             <option value="DAILY">Daily</option>
@@ -171,7 +173,7 @@ export default function TaskForm({
             value={form.dueDate}
             onChange={updateField}
             required={form.frequency !== "NONE"}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+            className="w-full rounded-lg border border-subtle bg-card px-3 py-2 text-primary"
           />
           {form.frequency !== "NONE" && (
             <p className="mt-1 text-xs text-slate-500">

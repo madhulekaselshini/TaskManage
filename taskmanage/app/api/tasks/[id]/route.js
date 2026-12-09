@@ -3,6 +3,7 @@ import { sendImmediateTaskReminder } from "@/lib/push-reminders";
 import { getTaskUserId, readJsonBody, toTaskResponse } from "@/lib/task-api";
 import { getNextTaskDueDate } from "@/lib/task-recurrence";
 import { getUserTimeZone } from "@/lib/user-time-zone";
+import { withJsonErrorHandling } from "@/lib/api-route";
 import { validateTaskInput } from "@/lib/task-validation";
 
 const taskSelection = {
@@ -17,7 +18,7 @@ const taskSelection = {
   createdAt: true,
 };
 
-export async function GET(_request, { params }) {
+async function handleGET(_request, { params }) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to view this task." }, { status: 401 });
@@ -36,7 +37,7 @@ export async function GET(_request, { params }) {
   return Response.json({ task: toTaskResponse(task) });
 }
 
-export async function PATCH(request, { params }) {
+async function handlePATCH(request, { params }) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to update a task." }, { status: 401 });
@@ -228,7 +229,7 @@ export async function PATCH(request, { params }) {
   });
 }
 
-export async function DELETE(_request, { params }) {
+async function handleDELETE(_request, { params }) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to delete a task." }, { status: 401 });
@@ -270,3 +271,7 @@ export async function DELETE(_request, { params }) {
 
   return new Response(null, { status: 204 });
 }
+
+export const GET = withJsonErrorHandling(handleGET);
+export const PATCH = withJsonErrorHandling(handlePATCH);
+export const DELETE = withJsonErrorHandling(handleDELETE);

@@ -11,7 +11,7 @@ test("counts completed days in IST and counts multiple completions only once", (
   ];
 
   assert.deepEqual(
-    calculateTaskStreaks(tasks, new Date("2026-12-04T06:00:00.000Z")),
+    calculateTaskStreaks(tasks, new Date("2026-12-04T06:00:00.000Z"), "Asia/Kolkata"),
     { currentStreak: 2, bestStreak: 2 },
   );
 });
@@ -24,18 +24,18 @@ test("keeps yesterday's streak alive for today and resets after a missed day", (
   ];
 
   assert.deepEqual(
-    calculateTaskStreaks(tasks, new Date("2026-12-05T05:00:00.000Z")),
+    calculateTaskStreaks(tasks, new Date("2026-12-05T05:00:00.000Z"), "Asia/Kolkata"),
     { currentStreak: 1, bestStreak: 2 },
   );
   assert.deepEqual(
-    calculateTaskStreaks(tasks, new Date("2026-12-07T05:00:00.000Z")),
+    calculateTaskStreaks(tasks, new Date("2026-12-07T05:00:00.000Z"), "Asia/Kolkata"),
     { currentStreak: 0, bestStreak: 2 },
   );
 });
 
 test("starts with zero streaks when no completion dates are tracked", () => {
   assert.deepEqual(
-    calculateTaskStreaks([], new Date("2026-12-04T06:00:00.000Z")),
+    calculateTaskStreaks([], new Date("2026-12-04T06:00:00.000Z"), "Asia/Kolkata"),
     { currentStreak: 0, bestStreak: 0 },
   );
 });

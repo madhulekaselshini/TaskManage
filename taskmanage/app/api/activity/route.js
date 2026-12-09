@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { getTaskUserId } from "@/lib/task-api";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
-export async function GET() {
+async function handleGET() {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to view recent activity." }, { status: 401 });
@@ -28,3 +29,5 @@ export async function GET() {
     })),
   });
 }
+
+export const GET = withJsonErrorHandling(handleGET);

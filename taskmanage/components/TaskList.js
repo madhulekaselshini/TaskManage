@@ -9,7 +9,7 @@ export default function TaskList({
   isLoading,
   loadError,
   onRetry,
-  isBusy,
+  busyTaskIds,
   onSave,
   onDelete,
   onToggleComplete,
@@ -17,7 +17,7 @@ export default function TaskList({
 }) {
   if (isLoading) {
     return (
-      <p role="status" className="mt-4 rounded-xl border border-slate-200 bg-white px-6 py-10 text-center text-slate-600">
+      <p role="status" className="mt-4 rounded-xl border border-slate-200 bg-card px-6 py-10 text-center text-slate-600">
         Loading your tasks...
       </p>
     );
@@ -25,7 +25,7 @@ export default function TaskList({
 
   if (loadError) {
     return (
-      <div className="mt-4 rounded-xl border border-red-200 bg-white px-6 py-10 text-center">
+      <div className="mt-4 rounded-xl border border-red-200 bg-card px-6 py-10 text-center">
         <p role="alert" className="text-sm text-red-700">{loadError}</p>
         <button
           type="button"
@@ -40,7 +40,7 @@ export default function TaskList({
 
   if (tasks.length === 0) {
     return (
-      <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+      <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-card px-6 py-10 text-center">
         <h3 className="font-semibold text-slate-900">
           {totalTasks === 0 ? "No tasks yet" : "No tasks match these filters"}
         </h3>
@@ -69,7 +69,7 @@ export default function TaskList({
           key={task.id}
           task={task}
           today={today}
-          isBusy={isBusy}
+          isBusy={busyTaskIds.includes(task.id)}
           onSave={onSave}
           onDelete={onDelete}
           onToggleComplete={onToggleComplete}

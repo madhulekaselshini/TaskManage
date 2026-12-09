@@ -54,12 +54,13 @@ test("validates focus actions and rejects unsupported request fields", () => {
 test("uses India Standard Time to find today's session range", () => {
   const { dateKey, start, end } = getFocusDayRange(
     new Date("2026-12-04T20:00:00.000Z"),
+    "Asia/Kolkata",
   );
 
   assert.equal(dateKey, "2026-12-05");
   assert.equal(start.toISOString(), "2026-12-04T18:30:00.000Z");
   assert.equal(end.toISOString(), "2026-12-05T18:30:00.000Z");
-  assert.equal(getFocusDayRangeForDate("2026-02-31"), null);
+  assert.equal(getFocusDayRangeForDate("2026-02-31", "Asia/Kolkata"), null);
 });
 
 test("counts only running time and caps it at the selected duration", () => {

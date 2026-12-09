@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendImmediateTaskReminder } from "@/lib/push-reminders";
 import { getTaskUserId, readJsonBody, toTaskResponse } from "@/lib/task-api";
 import { validateTaskInput } from "@/lib/task-validation";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
 const taskSelection = {
   id: true,
@@ -15,7 +16,7 @@ const taskSelection = {
   createdAt: true,
 };
 
-export async function GET() {
+async function handleGET() {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to view your tasks." }, { status: 401 });
@@ -30,7 +31,7 @@ export async function GET() {
   return Response.json({ tasks: tasks.map(toTaskResponse) });
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json({ error: "Sign in to create a task." }, { status: 401 });
@@ -95,3 +96,6 @@ export async function POST(request) {
     { status: 201 },
   );
 }
+
+export const GET = withJsonErrorHandling(handleGET);
+export const POST = withJsonErrorHandling(handlePOST);

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getDeletedTaskCutoff } from "@/lib/deleted-task-retention";
 import { getTaskUserId, toTaskResponse } from "@/lib/task-api";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
 const taskSelection = {
   id: true,
@@ -14,7 +15,7 @@ const taskSelection = {
   createdAt: true,
 };
 
-export async function POST(_request, { params }) {
+async function handlePOST(_request, { params }) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json(
@@ -84,3 +85,5 @@ export async function POST(_request, { params }) {
 
   return Response.json({ task: toTaskResponse(result.task) });
 }
+
+export const POST = withJsonErrorHandling(handlePOST);

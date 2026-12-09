@@ -14,6 +14,7 @@ import {
 import { sendFocusSessionCompletionPush } from "@/lib/focus-push";
 import { getTaskUserId, readJsonBody } from "@/lib/task-api";
 import { getUserTimeZone } from "@/lib/user-time-zone";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
 const activeStatuses = ["RUNNING", "PAUSED"];
 const focusSessionSelection = {
@@ -102,7 +103,7 @@ async function finishExpiredSession(session, now, userId) {
   return { activeSession: null, finishedSession };
 }
 
-export async function GET(request) {
+async function handleGET(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json(
@@ -168,7 +169,7 @@ export async function GET(request) {
   });
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json(
@@ -343,17 +344,31 @@ export async function POST(request) {
       );
     }
 
-    const updatedSession = await prisma.focusSession.update({
-      where: { id: session.id },
-      data: {
-        status: "PAUSED",
-        elapsedSeconds: getElapsedFocusSeconds(session, now),
-        activeSegmentStartedAt: null,
-        expectedCompletionAt: null,
-        notificationStatus: "CANCELED",
-      },
-      select: focusSessionSelection,
+    const updatedSession = await prisma.$transaction(async (transaction) => {
+      const result = await transaction.focusSession.updateMany({
+        where: { id: session.id, status: "RUNNING" },
+        data: {
+          status: "PAUSED",
+          elapsedSeconds: getElapsedFocusSeconds(session, now),
+          activeSegmentStartedAt: null,
+          expectedCompletionAt: null,
+          notificationStatus: "CANCELED",
+        },
+      });
+      if (result.count === 0) {
+        return null;
+      }
+      return transaction.focusSession.findUnique({
+        where: { id: session.id },
+        select: focusSessionSelection,
+      });
     });
+    if (!updatedSession) {
+      return Response.json(
+        { error: "The focus session changed before it could be paused." },
+        { status: 409 },
+      );
+    }
 
     return Response.json({
       session: toFocusSessionResponse(updatedSession),
@@ -376,16 +391,28 @@ export async function POST(request) {
           select: { id: true },
         });
 
-      return transaction.focusSession.update({
-        where: { id: session.id },
+      const result = await transaction.focusSession.updateMany({
+        where: { id: session.id, status: "PAUSED" },
         data: {
           status: "RUNNING",
           activeSegmentStartedAt: now,
           ...getFocusResumeSchedule(session, now, Boolean(hasFocusNotifications)),
         },
+      });
+      if (result.count === 0) {
+        return null;
+      }
+      return transaction.focusSession.findUnique({
+        where: { id: session.id },
         select: focusSessionSelection,
       });
     });
+    if (!updatedSession) {
+      return Response.json(
+        { error: "The focus session changed before it could be resumed." },
+        { status: 409 },
+      );
+    }
 
     return Response.json({
       session: toFocusSessionResponse(updatedSession),
@@ -398,18 +425,39 @@ export async function POST(request) {
     elapsedSeconds >= session.plannedDurationMinutes * 60
       ? getFocusSessionEndTime(session)
       : now;
-  const updatedSession = await prisma.focusSession.update({
-    where: { id: session.id },
-    data: {
-      status: "FINISHED",
-      endedAt,
-      elapsedSeconds,
-      activeSegmentStartedAt: null,
-      expectedCompletionAt: null,
-      notificationStatus: "CANCELED",
-    },
-    select: focusSessionSelection,
+  const updatedSession = await prisma.$transaction(async (transaction) => {
+    const result = await transaction.focusSession.updateMany({
+      where: { id: session.id, status: session.status },
+      data: {
+        status: "FINISHED",
+        endedAt,
+        elapsedSeconds,
+        activeSegmentStartedAt: null,
+        expectedCompletionAt: null,
+        notificationStatus: "CANCELED",
+      },
+    });
+    if (result.count === 0) {
+      return null;
+    }
+    return transaction.focusSession.findUnique({
+      where: { id: session.id },
+      select: focusSessionSelection,
+    });
   });
+  if (!updatedSession) {
+    return Response.json(
+      { error: "The focus session changed before it could be ended." },
+      { status: 409 },
+    );
+  }
 
-  return Response.json({ session: toFocusSessionResponse(updatedSession) });
+  return Response.json({
+    ended: false,
+    session: toFocusSessionResponse(updatedSession),
+    serverNow: now.toISOString(),
+  });
 }
+
+export const GET = withJsonErrorHandling(handleGET);
+export const POST = withJsonErrorHandling(handlePOST);

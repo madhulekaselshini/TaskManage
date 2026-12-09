@@ -1,5 +1,5 @@
-import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
-import { addCalendarDays, getLocalDateKey } from "@/lib/weekly-work";
+import { DEFAULT_TIME_ZONE } from "./time-zone.js";
+import { addCalendarDays, getLocalDateKey } from "./weekly-work.js";
 
 export function getReminderDueDate(
   now = new Date(),

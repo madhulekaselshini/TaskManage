@@ -6,6 +6,7 @@ import {
   getLocalWeekRange,
   getMondayDateKey,
 } from "@/lib/weekly-work";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
 const sessionSelection = {
   id: true,
@@ -28,7 +29,7 @@ function toResponseSession(session) {
   };
 }
 
-export async function GET(request) {
+async function handleGET(request) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json(
@@ -59,6 +60,8 @@ export async function GET(request) {
   const sessions = await prisma.focusSession.findMany({
     where: {
       userId,
+      status: "FINISHED",
+      isCompleted: true,
       OR: [
         {
           source: "TIMER",
@@ -84,3 +87,5 @@ export async function GET(request) {
     sessions: sessions.map(toResponseSession),
   });
 }
+
+export const GET = withJsonErrorHandling(handleGET);

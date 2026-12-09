@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { getTaskUserId } from "@/lib/task-api";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
-export async function DELETE(_request, { params }) {
+async function handleDELETE(_request, { params }) {
   const userId = await getTaskUserId();
   if (!userId) {
     return Response.json(
@@ -21,3 +22,5 @@ export async function DELETE(_request, { params }) {
 
   return new Response(null, { status: 204 });
 }
+
+export const DELETE = withJsonErrorHandling(handleDELETE);

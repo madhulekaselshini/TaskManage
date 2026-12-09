@@ -1,18 +1,31 @@
+import { timingSafeEqual } from "node:crypto";
+import { Buffer } from "node:buffer";
 import { prisma } from "@/lib/prisma";
 import { getDeletedTaskCutoff } from "@/lib/deleted-task-retention";
 import { sendTaskPushReminder } from "@/lib/push-reminders";
 import { shouldSendImmediateReminder } from "@/lib/task-reminders";
+import { withJsonErrorHandling } from "@/lib/api-route";
 
 export const dynamic = "force-dynamic";
 
 const reminderStatuses = ["PENDING", "IN_PROGRESS"];
+const batchSize = 100;
 
-export async function GET(request) {
+function hasValidCronAuthorization(request, cronSecret) {
+  const expected = Buffer.from(`Bearer ${cronSecret}`, "utf8");
+  const provided = Buffer.from(request.headers.get("authorization") ?? "", "utf8");
+  return (
+    expected.length === provided.length &&
+    timingSafeEqual(expected, provided)
+  );
+}
+
+async function handleGET(request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
     return Response.json({ error: "CRON_SECRET is not configured." }, { status: 500 });
   }
-  if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+  if (!hasValidCronAuthorization(request, cronSecret)) {
     return Response.json({ error: "Unauthorized." }, { status: 401 });
   }
 
@@ -28,56 +41,72 @@ export async function GET(request) {
   }
 
   const now = new Date();
-  const candidates = await prisma.task.findMany({
-    where: {
-      deletedAt: null,
-      dueDate: { not: null },
-      reminderSentFor: null,
-      status: { in: reminderStatuses },
-      user: {
-        is: {
-          pushSubscriptions: { some: { taskRemindersEnabled: true } },
-        },
-      },
-    },
-    select: {
-      id: true,
-      title: true,
-      dueDate: true,
-      userId: true,
-      user: { select: { timeZone: true } },
-    },
-  });
-  const tasks = candidates.filter((task) =>
-    shouldSendImmediateReminder(task.dueDate, now, task.user.timeZone),
+  const utcToday = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
   );
-
+  const candidateEnd = new Date(utcToday.getTime() + 3 * 24 * 60 * 60 * 1000);
   let sent = 0;
   let failed = 0;
 
-  for (const task of tasks) {
-    try {
-      const result = await sendTaskPushReminder({
-        taskId: task.id,
-        userId: task.userId,
-        title: task.title,
-        dueDate: task.dueDate,
-      });
-      if (result.delivered > 0) {
-        sent += 1;
+  let lastId = null;
+  while (true) {
+    const candidates = await prisma.task.findMany({
+      where: {
+        ...(lastId ? { id: { gt: lastId } } : {}),
+        deletedAt: null,
+        dueDate: { gte: utcToday, lt: candidateEnd },
+        reminderSentFor: null,
+        status: { in: reminderStatuses },
+        user: {
+          is: {
+            pushSubscriptions: { some: { taskRemindersEnabled: true } },
+          },
+        },
+      },
+      orderBy: { id: "asc" },
+      take: batchSize,
+      select: {
+        id: true,
+        title: true,
+        dueDate: true,
+        userId: true,
+        user: { select: { timeZone: true } },
+      },
+    });
+    if (candidates.length === 0) {
+      break;
+    }
+    lastId = candidates[candidates.length - 1].id;
+
+    for (const task of candidates) {
+      if (!shouldSendImmediateReminder(task.dueDate, now, task.user.timeZone)) {
+        continue;
       }
-      if (
-        result.failed > 0 ||
-        (result.delivered === 0 && !result.alreadySent)
-      ) {
+
+      try {
+        const result = await sendTaskPushReminder({
+          taskId: task.id,
+          userId: task.userId,
+          title: task.title,
+          dueDate: task.dueDate,
+        });
+        if (result.delivered > 0) {
+          sent += 1;
+        }
+        if (result.failed > 0) {
+          failed += 1;
+        }
+      } catch (error) {
         failed += 1;
+        console.error("TaskManage push reminder failed.", {
+          taskId: task.id,
+          error: error instanceof Error ? error.message : "Unknown push delivery error.",
+        });
       }
-    } catch (error) {
-      failed += 1;
-      console.error("TaskManage push reminder failed.", {
-        taskId: task.id,
-        error: error instanceof Error ? error.message : "Unknown push delivery error.",
-      });
+    }
+
+    if (candidates.length < batchSize) {
+      break;
     }
   }
 
@@ -94,3 +123,5 @@ export async function GET(request) {
     expiredDeletedTasks: expiredTasks.count,
   });
 }
+
+export const GET = withJsonErrorHandling(handleGET);

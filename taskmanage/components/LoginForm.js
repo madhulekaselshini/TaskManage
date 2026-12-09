@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { loginUser } from "../lib/auth-actions.js";
 import PasswordInput from "./PasswordInput";
 
@@ -8,6 +8,7 @@ const initialState = { error: "" };
 
 export default function LoginForm() {
   const [state, formAction, pending] = useActionState(loginUser, initialState);
+  const [email, setEmail] = useState("");
 
   return (
     <form action={formAction} className="mt-6 space-y-4">
@@ -20,9 +21,11 @@ export default function LoginForm() {
           name="email"
           type="email"
           autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
           required
           maxLength={254}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          className="w-full rounded-lg border border-slate-300 bg-card px-3 py-2 text-primary outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
         />
       </div>
       <div>
@@ -34,7 +37,7 @@ export default function LoginForm() {
           name="password"
           autoComplete="current-password"
           required
-          maxLength={72}
+          maxUtf8Bytes={72}
         />
       </div>
       {state.error && (
