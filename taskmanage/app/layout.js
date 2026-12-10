@@ -44,7 +44,7 @@ export default async function RootLayout({ children }) {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              'try { document.documentElement.classList.toggle("dark-theme", localStorage.getItem("taskmanage-theme") === "dark"); } catch {}',
+              'try { const t = localStorage.getItem("taskmanage-theme") || "system"; const d = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.classList.toggle("dark-theme", d); } catch {}',
           }}
         />
       </head>

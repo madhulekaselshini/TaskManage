@@ -18,6 +18,10 @@ const sessionSelection = {
   status: true,
   source: true,
   isCompleted: true,
+  taskId: true,
+  projectId: true,
+  task: { select: { id: true, title: true } },
+  project: { select: { id: true, title: true, color: true, icon: true } },
 };
 
 function toResponseSession(session) {
@@ -57,34 +61,48 @@ async function handleGET(request) {
     );
   }
 
-  const sessions = await prisma.focusSession.findMany({
-    where: {
-      userId,
-      status: "FINISHED",
-      isCompleted: true,
-      OR: [
-        {
-          source: "TIMER",
-          startedAt: { gte: range.start, lt: range.end },
-        },
-        {
-          source: "MANUAL",
-          manualDate: {
-            gte: new Date(`${range.weekStart}T00:00:00.000Z`),
-            lt: new Date(`${range.weekEnd}T00:00:00.000Z`),
+  const [sessions, completions] = await Promise.all([
+    prisma.focusSession.findMany({
+      where: {
+        userId,
+        status: "FINISHED",
+        isCompleted: true,
+        OR: [
+          {
+            source: "TIMER",
+            startedAt: { gte: range.start, lt: range.end },
           },
+          {
+            source: "MANUAL",
+            manualDate: {
+              gte: new Date(`${range.weekStart}T00:00:00.000Z`),
+              lt: new Date(`${range.weekEnd}T00:00:00.000Z`),
+            },
+          },
+        ],
+      },
+      orderBy: [{ startedAt: "asc" }, { id: "asc" }],
+      select: sessionSelection,
+    }),
+    prisma.taskCompletionLog.findMany({
+      where: {
+        userId,
+        completionDate: {
+          gte: new Date(`${range.weekStart}T00:00:00.000Z`),
+          lt: new Date(`${range.weekEnd}T00:00:00.000Z`),
         },
-      ],
-    },
-    orderBy: [{ startedAt: "asc" }, { id: "asc" }],
-    select: sessionSelection,
-  });
+      },
+      orderBy: [{ completedAt: "asc" }, { id: "asc" }],
+      select: { completedAt: true },
+    }),
+  ]);
 
   return Response.json({
     weekStart: range.weekStart,
     weekEnd: range.weekEnd,
     timeZone,
     sessions: sessions.map(toResponseSession),
+    completions: completions.map(({ completedAt }) => completedAt.toISOString()),
   });
 }
 

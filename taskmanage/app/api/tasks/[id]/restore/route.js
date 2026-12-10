@@ -1,19 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { getDeletedTaskCutoff } from "@/lib/deleted-task-retention";
-import { getTaskUserId, toTaskResponse } from "@/lib/task-api";
+import {
+  getTaskUserId,
+  taskSelection,
+  toTaskResponse,
+} from "@/lib/task-api";
 import { withJsonErrorHandling } from "@/lib/api-route";
-
-const taskSelection = {
-  id: true,
-  title: true,
-  description: true,
-  status: true,
-  priority: true,
-  frequency: true,
-  dueDate: true,
-  completedAt: true,
-  createdAt: true,
-};
+import { evaluateProjectCompletion } from "@/lib/progression";
+import { getUserTimeZone } from "@/lib/user-time-zone";
 
 async function handlePOST(_request, { params }) {
   const userId = await getTaskUserId();
@@ -25,6 +19,7 @@ async function handlePOST(_request, { params }) {
   }
 
   const { id } = await params;
+  const timeZone = await getUserTimeZone(userId);
   const cutoff = getDeletedTaskCutoff();
   const result = await prisma.$transaction(async (transaction) => {
     const deletedTask = await transaction.task.findFirst({
@@ -63,11 +58,18 @@ async function handlePOST(_request, { params }) {
       data: {
         action: "TASK_RESTORED",
         taskTitle: task.title,
+        taskId: task.id,
         userId,
       },
     });
 
-    return { status: "restored", task };
+    const progression = await evaluateProjectCompletion(transaction, {
+      userId,
+      projectIds: [task.projectId],
+      timeZone,
+    });
+
+    return { status: "restored", task, progression };
   });
 
   if (result.status === "not-found") {
@@ -83,7 +85,7 @@ async function handlePOST(_request, { params }) {
     return Response.json({ error: "Could not restore this task." }, { status: 500 });
   }
 
-  return Response.json({ task: toTaskResponse(result.task) });
+  return Response.json({ task: toTaskResponse(result.task), ...(result.progression ? { progression: result.progression } : {}) });
 }
 
 export const POST = withJsonErrorHandling(handlePOST);

@@ -53,8 +53,10 @@ the Undo action restores its prior status and removes its pending next occurrenc
 Deleting a task moves it out of the active task list and into Deleted History.
 It can be restored for 24 hours from its deletion timestamp or permanently
 deleted immediately. Expired tasks are hidden and cannot be restored; the
-scheduled task-reminder job also permanently removes expired rows daily, even
-when their owners do not open the app.
+scheduled task-reminder job permanently removes expired task rows, even when
+their owners do not open the app. Task activity logs are linked to their task
+and are removed automatically when that task is permanently deleted. Logs for
+active or recoverable tasks remain available.
 
 ## Calendar
 
@@ -108,6 +110,37 @@ The Dashboard lists the 10 latest task actions: creation, updates, completion,
 reopening, deletion, and recurring-task scheduling. Each entry shows how long
 ago it happened (for example, “Completed 15 mins ago”). Activity tracking starts
 when its database migration is deployed; earlier actions are not backfilled.
+
+## Data export, backup, and restore
+
+Open **Settings → Export, backup & restore** to download a CSV for one dataset,
+an Excel workbook with separate Tasks, Completion Logs, Projects, Goals, and
+Focus Sessions sheets, or a full JSON workspace backup. The JSON backup includes
+workspace records and profile preferences, but never includes passwords,
+browser push subscriptions, or AI Coach consent.
+
+Restore validates the backup format, data fields, and relationships before
+importing. It merges records and skips matching IDs rather than replacing
+existing workspace records. Profile preferences in the backup are restored;
+authentication, notification subscriptions, and Coach consent are not. Active
+Focus sessions are restored as inactive finished records. JSON restore accepts
+files up to 10 MB. Apply the checked-in migrations before deploying.
+
+## Optional AI Productivity Coach
+
+The Coach is available at **/coach** and is disabled by default. Configure
+`OPENAI_API_KEY` on the server (and optionally `OPENAI_MODEL`) before enabling
+it. Users must explicitly opt in, then click **Generate plan** before any
+productivity context is sent to OpenAI. The request includes any optional text
+the user enters, task titles and scheduling details, local date/time zone,
+streak counts, today's completed Focus totals, and active project/goal names
+and dates; it excludes credentials, email, completion notes, and push
+subscriptions.
+
+Plan generation is read-only. Proposed recurring tasks and schedule changes are
+shown as previews and require a second confirmation before the app calls its
+normal task API to apply them. Users can opt out at any time. Apply the AI Coach
+consent migration before deploying this route.
 
 ## Browser push notifications
 

@@ -1,14 +1,48 @@
 const taskStatuses = new Set(["PENDING", "IN_PROGRESS", "COMPLETED"]);
 const taskPriorities = new Set(["LOW", "MEDIUM", "HIGH"]);
-const taskFrequencies = new Set(["NONE", "DAILY", "WEEKLY", "MONTHLY"]);
+const taskFrequencies = new Set(["NONE", "DAILY", "WEEKLY", "MONTHLY", "CUSTOM"]);
+const taskDifficulties = new Set(["EASY", "MEDIUM", "HARD"]);
 const allowedFields = new Set([
   "title",
   "description",
   "status",
   "priority",
   "frequency",
+  "recurrenceWeekdays",
   "dueDate",
+  "archived",
+  "difficulty",
+  "targetValue",
+  "unit",
+  "note",
+  "mood",
+  "projectId",
+  "goalId",
 ]);
+
+function normalizeOptionalId(value, label) {
+  if (value === null || value === "") {
+    return { value: null };
+  }
+  if (typeof value !== "string" || value.trim().length === 0 || value.length > 64) {
+    return { error: `Choose a valid ${label}.` };
+  }
+  return { value: value.trim() };
+}
+
+function normalizeWeekdays(value) {
+  if (!Array.isArray(value)) {
+    return { error: "Choose at least one weekday for a custom schedule." };
+  }
+  const unique = new Set();
+  for (const day of value) {
+    if (!Number.isInteger(day) || day < 0 || day > 6) {
+      return { error: "Weekdays must be integers from 0 (Sunday) to 6 (Saturday)." };
+    }
+    unique.add(day);
+  }
+  return { value: [...unique].sort((a, b) => a - b) };
+}
 
 export function validateTaskInput(input, { partial = false } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -80,6 +114,24 @@ export function validateTaskInput(input, { partial = false } = {}) {
     data.frequency = frequency;
   }
 
+  if (Object.hasOwn(input, "recurrenceWeekdays") || (!partial && data.frequency === "CUSTOM")) {
+    const weekdayResult = normalizeWeekdays(input.recurrenceWeekdays ?? []);
+    if (weekdayResult.error) {
+      return { error: weekdayResult.error };
+    }
+    data.recurrenceWeekdays = weekdayResult.value;
+  } else if (!partial) {
+    data.recurrenceWeekdays = [];
+  }
+
+  if (Object.hasOwn(data, "frequency") && data.frequency !== "CUSTOM") {
+    data.recurrenceWeekdays = [];
+  }
+
+  if (!partial && data.frequency === "CUSTOM" && data.recurrenceWeekdays.length === 0) {
+    return { error: "Select at least one weekday for a custom repeating task." };
+  }
+
   if (!partial || Object.hasOwn(input, "dueDate")) {
     const dueDate = Object.hasOwn(input, "dueDate") ? input.dueDate : null;
     if (dueDate === null || dueDate === "") {
@@ -99,8 +151,77 @@ export function validateTaskInput(input, { partial = false } = {}) {
     }
   }
 
-  if (!partial && data.frequency !== "NONE" && !data.dueDate) {
-    return { error: "Set a due date for a repeating task." };
+  if (Object.hasOwn(input, "archived")) {
+    if (typeof input.archived !== "boolean") {
+      return { error: "Archived status must be true or false." };
+    }
+    data.archived = input.archived;
+  }
+
+  if (Object.hasOwn(input, "difficulty")) {
+    const difficulty = input.difficulty === "" ? null : input.difficulty;
+    if (difficulty !== null && !taskDifficulties.has(difficulty)) {
+      return { error: "Choose a valid difficulty (Easy, Medium, or Hard)." };
+    }
+    data.difficulty = difficulty;
+  }
+
+  if (Object.hasOwn(input, "targetValue")) {
+    const rawTarget = input.targetValue;
+    if (rawTarget === null || rawTarget === "") {
+      data.targetValue = null;
+    } else {
+      const parsed = typeof rawTarget === "number" ? rawTarget : Number(rawTarget);
+      if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1_000_000) {
+        return { error: "Target value must be a positive number." };
+      }
+      data.targetValue = Math.round(parsed * 100) / 100;
+    }
+  }
+
+  if (Object.hasOwn(input, "unit")) {
+    const unit = input.unit ?? "";
+    if (typeof unit !== "string" || unit.length > 40) {
+      return { error: "Target unit must be text of at most 40 characters." };
+    }
+    data.unit = unit.trim() || null;
+  }
+
+  if (Object.hasOwn(input, "note")) {
+    const note = input.note ?? "";
+    if (typeof note !== "string" || note.length > 1000) {
+      return { error: "Completion note must be text of at most 1000 characters." };
+    }
+    data.note = note.trim() || null;
+  }
+
+  if (Object.hasOwn(input, "mood")) {
+    const rawMood = input.mood;
+    if (rawMood === null || rawMood === "") {
+      data.mood = null;
+    } else {
+      const parsedMood = typeof rawMood === "number" ? rawMood : Number(rawMood);
+      if (!Number.isInteger(parsedMood) || parsedMood < 1 || parsedMood > 5) {
+        return { error: "Mood rating must be a whole number from 1 to 5." };
+      }
+      data.mood = parsedMood;
+    }
+  }
+
+  if (Object.hasOwn(input, "projectId")) {
+    const result = normalizeOptionalId(input.projectId, "project");
+    if (result.error) {
+      return { error: result.error };
+    }
+    data.projectId = result.value;
+  }
+
+  if (Object.hasOwn(input, "goalId")) {
+    const result = normalizeOptionalId(input.goalId, "goal");
+    if (result.error) {
+      return { error: result.error };
+    }
+    data.goalId = result.value;
   }
 
   return { data };

@@ -1,0 +1,2 @@
+ALTER TABLE "User"
+ADD COLUMN "aiCoachEnabled" BOOLEAN NOT NULL DEFAULT false;

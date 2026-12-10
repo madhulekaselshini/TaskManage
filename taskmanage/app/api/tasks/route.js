@@ -1,20 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import { sendImmediateTaskReminder } from "@/lib/push-reminders";
-import { getTaskUserId, readJsonBody, toTaskResponse } from "@/lib/task-api";
+import {
+  getTaskUserId,
+  readJsonBody,
+  taskSelection,
+  toTaskResponse,
+  verifyTaskLinkOwnership,
+} from "@/lib/task-api";
 import { validateTaskInput } from "@/lib/task-validation";
 import { withJsonErrorHandling } from "@/lib/api-route";
-
-const taskSelection = {
-  id: true,
-  title: true,
-  description: true,
-  status: true,
-  priority: true,
-  frequency: true,
-  dueDate: true,
-  completedAt: true,
-  createdAt: true,
-};
+import { getUserTimeZone } from "@/lib/user-time-zone";
+import { awardTaskCompletion, evaluateProjectCompletion } from "@/lib/progression";
 
 async function handleGET() {
   const userId = await getTaskUserId();
@@ -47,7 +43,13 @@ async function handlePOST(request) {
     return Response.json({ error: validation.error }, { status: 400 });
   }
 
-  const task = await prisma.$transaction(async (transaction) => {
+  const ownership = await verifyTaskLinkOwnership(prisma, userId, validation.data);
+  if (ownership.error) {
+    return Response.json({ error: ownership.error }, { status: 400 });
+  }
+
+  const timeZone = await getUserTimeZone(userId);
+  const result = await prisma.$transaction(async (transaction) => {
     const createdTask = await transaction.task.create({
       data: {
         ...validation.data,
@@ -63,36 +65,61 @@ async function handlePOST(request) {
       data: {
         action: "TASK_CREATED",
         taskTitle: createdTask.title,
+        taskId: createdTask.id,
         userId,
       },
     });
 
     if (createdTask.status === "COMPLETED") {
+      let progression = await awardTaskCompletion(transaction, {
+        userId,
+        task: createdTask,
+        timeZone,
+        completedAt: createdTask.completedAt,
+      });
+      const projectProgression = await evaluateProjectCompletion(transaction, {
+        userId,
+        projectIds: [createdTask.projectId],
+        timeZone,
+      });
+      if (projectProgression) {
+        progression = {
+          ...projectProgression,
+          xpDelta: progression.xpDelta + projectProgression.xpDelta,
+          levelBefore: progression.levelBefore,
+          levelUp: projectProgression.level > progression.levelBefore,
+        };
+      }
       await transaction.taskActivity.create({
         data: {
           action: "TASK_COMPLETED",
           taskTitle: createdTask.title,
+          taskId: createdTask.id,
           userId,
         },
       });
+      return { task: createdTask, progression };
     }
 
-    return createdTask;
+    return { task: createdTask, progression: null };
   });
+  const { task, progression } = result;
 
   let reminderWarning = null;
-  try {
-    reminderWarning = await sendImmediateTaskReminder({ ...task, userId });
-  } catch (error) {
-    console.error("Task saved, but its immediate reminder failed.", {
-      taskId: task.id,
-      error: error instanceof Error ? error.message : "Unknown push delivery error.",
-    });
-    reminderWarning = "Task saved, but its reminder notification could not be delivered.";
+  if (!task.archived) {
+    try {
+      reminderWarning = await sendImmediateTaskReminder({ ...task, userId });
+    } catch (error) {
+      console.error("Task saved, but its immediate reminder failed.", {
+        taskId: task.id,
+        error: error instanceof Error ? error.message : "Unknown push delivery error.",
+      });
+      reminderWarning = "Task saved, but its reminder notification could not be delivered.";
+    }
   }
 
   return Response.json(
-    { task: toTaskResponse(task), ...(reminderWarning ? { reminderWarning } : {}) },
+    { task: toTaskResponse(task), ...(progression ? { progression } : {}), ...(reminderWarning ? { reminderWarning } : {}) },
     { status: 201 },
   );
 }

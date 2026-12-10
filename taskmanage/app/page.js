@@ -1,13 +1,7 @@
-import { auth } from "@/auth";
-import { redirect } from "next/navigation";
 import TaskDashboard from "@/components/TaskDashboard";
+import { loadDashboardProps } from "@/lib/dashboard-page";
 
 export default async function Home() {
-  const session = await auth();
-
-  if (!session?.user?.id) {
-    redirect("/login");
-  }
-
-  return <TaskDashboard />;
+  const props = await loadDashboardProps();
+  return <TaskDashboard {...props} initialView="dashboard" />;
 }

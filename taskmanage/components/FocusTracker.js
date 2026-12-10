@@ -4,16 +4,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getFocusDayRange,
   MAX_FOCUS_DURATION_MINUTES,
+  MIN_EDIT_FOCUS_MINUTES,
   MIN_FOCUS_DURATION_MINUTES,
 } from "@/lib/focus-tracker";
 import { requestFocusNotificationPermission } from "@/lib/focus-alert-client";
 import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
+import { getLocalDateKey } from "@/lib/weekly-work";
+import ConfirmDialog from "./ConfirmDialog";
+import ProjectIcon, { getProjectColorInfo } from "./ProjectIcon";
 
 const presetDurations = [
   { minutes: 30, label: "30 minutes" },
   { minutes: 50, label: "50 minutes" },
   { minutes: 60, label: "1 hour" },
 ];
+
 function formatCountdown(seconds) {
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
@@ -77,6 +82,9 @@ function getRemainingSeconds(session, now) {
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, { cache: "no-store", ...options });
+  if (response.status === 204) {
+    return null;
+  }
   let data;
 
   try {
@@ -96,8 +104,38 @@ async function requestJson(url, options = {}) {
   return data;
 }
 
+function SessionLinkBadges({ session }) {
+  if (!session?.task && !session?.project) return null;
+  const projectColor = session.project
+    ? getProjectColorInfo(session.project.color)
+    : null;
+
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1.5">
+      {session.task && (
+        <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800">
+          Task: {session.task.title}
+        </span>
+      )}
+      {session.project && (
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${projectColor.badgeClass}`}
+        >
+          <ProjectIcon name={session.project.icon} className="size-3" />
+          {session.project.title}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function FocusTracker({
   timeZone = DEFAULT_TIME_ZONE,
+  taskTitle = "",
+  tasks = [],
+  projects = [],
+  initialTaskId = "",
+  initialProjectId = "",
   onSessionsChanged,
   onActiveSessionChange,
   onSessionCompleted,
@@ -117,7 +155,17 @@ export default function FocusTracker({
   const [isCustomDuration, setIsCustomDuration] = useState(false);
   const [selectedDuration, setSelectedDuration] = useState(null);
   const [customDuration, setCustomDuration] = useState("");
+  const [selectedTaskId, setSelectedTaskId] = useState(initialTaskId || "");
+  const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId || "");
   const [updatingSessionIds, setUpdatingSessionIds] = useState([]);
+  const [editingSessionId, setEditingSessionId] = useState(null);
+  const [editDraft, setEditDraft] = useState({
+    durationMinutes: "",
+    manualDate: "",
+    taskId: "",
+    projectId: "",
+  });
+  const [pendingDeleteSession, setPendingDeleteSession] = useState(null);
   const [selectedDate, setSelectedDate] = useState(
     () => getFocusDayRange(new Date(), timeZone).dateKey,
   );
@@ -406,7 +454,12 @@ export default function FocusTracker({
     }
 
     requestFocusNotificationPermission().catch(() => {});
-    const result = await submitAction({ action: "start", durationMinutes });
+    const result = await submitAction({
+      action: "start",
+      durationMinutes,
+      taskId: selectedTaskId || null,
+      projectId: selectedProjectId || null,
+    });
     if (result) {
       setIsChoosingDuration(false);
     }
@@ -467,12 +520,122 @@ export default function FocusTracker({
     }
   }
 
+  function startEditingSession(session) {
+    setEditingSessionId(session.id);
+    setEditDraft({
+      durationMinutes: String(
+        Math.max(1, Math.round((session.elapsedSeconds || 0) / 60)),
+      ),
+      manualDate: session.manualDate ?? selectedDate,
+      taskId: session.taskId ?? "",
+      projectId: session.projectId ?? "",
+    });
+    setActionError("");
+  }
+
+  async function saveSessionEdit(event, session) {
+    event.preventDefault();
+    const minutes = Number(editDraft.durationMinutes);
+    const minMinutes =
+      session.source === "MANUAL"
+        ? MIN_FOCUS_DURATION_MINUTES
+        : MIN_EDIT_FOCUS_MINUTES;
+
+    const payload = {
+      taskId: editDraft.taskId || null,
+      projectId: editDraft.projectId || null,
+    };
+
+    if (session.status === "FINISHED") {
+      if (
+        !Number.isInteger(minutes) ||
+        minutes < minMinutes ||
+        minutes > MAX_FOCUS_DURATION_MINUTES
+      ) {
+        setActionError(
+          `Enter a whole number from ${minMinutes} to ${MAX_FOCUS_DURATION_MINUTES} minutes.`,
+        );
+        return;
+      }
+      payload.durationMinutes = minutes;
+    }
+
+    if (session.source === "MANUAL") {
+      payload.manualDate = editDraft.manualDate;
+    }
+
+    setUpdatingSessionIds((current) => [...current, session.id]);
+    setActionError("");
+    try {
+      const data = await requestJson(`/api/focus/sessions/${session.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      setEditingSessionId(null);
+      setReloadKey((current) => current + 1);
+      if (
+        data?.session &&
+        activeSession &&
+        data.session.id === activeSession.id
+      ) {
+        onActiveSessionChange?.(data.session, serverClockOffsetMs);
+      }
+      onSessionsChanged?.();
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Could not update this focus session.",
+      );
+    } finally {
+      setUpdatingSessionIds((current) =>
+        current.filter((id) => id !== session.id),
+      );
+    }
+  }
+
+  async function confirmDeleteSession() {
+    const session = pendingDeleteSession;
+    if (!session) return;
+
+    setUpdatingSessionIds((current) => [...current, session.id]);
+    setActionError("");
+    try {
+      await requestJson(`/api/focus/sessions/${session.id}`, {
+        method: "DELETE",
+      });
+      if (activeSession?.id === session.id) {
+        onActiveSessionChange?.(null, serverClockOffsetMs);
+      }
+      setPendingDeleteSession(null);
+      setEditingSessionId((current) =>
+        current === session.id ? null : current,
+      );
+      setReloadKey((current) => current + 1);
+      onSessionsChanged?.();
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Could not delete this focus session.",
+      );
+      setPendingDeleteSession(null);
+    } finally {
+      setUpdatingSessionIds((current) =>
+        current.filter((id) => id !== session.id),
+      );
+    }
+  }
+
   async function addManualBlock(draftId) {
     setAddingManualBlockIds((current) => [...current, draftId]);
     try {
       await submitAction({
         action: "add-manual-block",
         date: selectedDate,
+        taskId: selectedTaskId || null,
+        projectId: selectedProjectId || null,
       });
     } finally {
       setAddingManualBlockIds((current) =>
@@ -481,6 +644,9 @@ export default function FocusTracker({
     }
   }
 
+  const availableTasks = tasks.filter((task) => !task.archived);
+  const availableProjects = projects.filter((project) => !project.archived);
+
   const durationForSession = isCustomDuration
     ? Number(customDuration)
     : selectedDuration;
@@ -488,6 +654,168 @@ export default function FocusTracker({
     Number.isInteger(durationForSession) &&
     durationForSession >= MIN_FOCUS_DURATION_MINUTES &&
     durationForSession <= MAX_FOCUS_DURATION_MINUTES;
+
+  function renderLinkSelectors(idPrefix) {
+    return (
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div>
+          <label
+            htmlFor={`${idPrefix}-task`}
+            className="mb-1 block text-xs font-medium text-slate-600"
+          >
+            Link to task (optional)
+          </label>
+          <select
+            id={`${idPrefix}-task`}
+            value={selectedTaskId}
+            onChange={(event) => {
+              const nextTaskId = event.target.value;
+              setSelectedTaskId(nextTaskId);
+              if (nextTaskId && !selectedProjectId) {
+                const matched = availableTasks.find((t) => t.id === nextTaskId);
+                if (matched?.projectId) {
+                  setSelectedProjectId(matched.projectId);
+                }
+              }
+            }}
+            className="w-full rounded-lg border border-slate-300 bg-card px-3 py-2 text-sm text-primary"
+          >
+            <option value="">No specific task</option>
+            {availableTasks.map((task) => (
+              <option key={task.id} value={task.id}>
+                {task.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label
+            htmlFor={`${idPrefix}-project`}
+            className="mb-1 block text-xs font-medium text-slate-600"
+          >
+            Link to project (optional)
+          </label>
+          <select
+            id={`${idPrefix}-project`}
+            value={selectedProjectId}
+            onChange={(event) => setSelectedProjectId(event.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-card px-3 py-2 text-sm text-primary"
+          >
+            <option value="">No specific project</option>
+            {availableProjects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    );
+  }
+
+  function renderEditForm(session) {
+    const isUpdating = updatingSessionIds.includes(session.id);
+    return (
+      <form
+        onSubmit={(event) => saveSessionEdit(event, session)}
+        className="mt-3 w-full space-y-3 rounded-xl border border-subtle bg-surface p-3"
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {session.status === "FINISHED" && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-secondary">
+                Focused minutes
+              </label>
+              <input
+                type="number"
+                min={
+                  session.source === "MANUAL"
+                    ? MIN_FOCUS_DURATION_MINUTES
+                    : MIN_EDIT_FOCUS_MINUTES
+                }
+                max={MAX_FOCUS_DURATION_MINUTES}
+                value={editDraft.durationMinutes}
+                onChange={(e) =>
+                  setEditDraft((d) => ({ ...d, durationMinutes: e.target.value }))
+                }
+                className="w-full rounded-lg border border-subtle bg-card px-2.5 py-1.5 text-sm text-primary"
+              />
+            </div>
+          )}
+          {session.source === "MANUAL" && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-secondary">
+                Work date
+              </label>
+              <input
+                type="date"
+                max={todayDate}
+                value={editDraft.manualDate}
+                onChange={(e) =>
+                  setEditDraft((d) => ({ ...d, manualDate: e.target.value }))
+                }
+                className="w-full rounded-lg border border-subtle bg-card px-2.5 py-1.5 text-sm text-primary"
+              />
+            </div>
+          )}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-secondary">
+              Task
+            </label>
+            <select
+              value={editDraft.taskId}
+              onChange={(e) =>
+                setEditDraft((d) => ({ ...d, taskId: e.target.value }))
+              }
+              className="w-full rounded-lg border border-subtle bg-card px-2.5 py-1.5 text-sm text-primary"
+            >
+              <option value="">None</option>
+              {availableTasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-secondary">
+              Project
+            </label>
+            <select
+              value={editDraft.projectId}
+              onChange={(e) =>
+                setEditDraft((d) => ({ ...d, projectId: e.target.value }))
+              }
+              className="w-full rounded-lg border border-subtle bg-card px-2.5 py-1.5 text-sm text-primary"
+            >
+              <option value="">None</option>
+              {availableProjects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="submit"
+            disabled={isUpdating}
+            className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+          >
+            {isUpdating ? "Saving..." : "Save entry"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingSessionId(null)}
+            className="rounded-lg border border-subtle px-3 py-1.5 text-xs font-medium text-secondary hover:bg-card"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <div className="focus-tracker mt-8 space-y-6">
@@ -517,6 +845,11 @@ export default function FocusTracker({
         </div>
       ) : (
         <>
+          {taskTitle && (
+            <p className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+              Focus target: <span className="font-semibold">{taskTitle}</span>
+            </p>
+          )}
           {isRefreshing && (
             <p role="status" className="text-xs text-slate-500">
               Updating Focus Tracker…
@@ -544,6 +877,11 @@ export default function FocusTracker({
               <p className="mt-3 text-sm text-slate-500">
                 {activeSession.plannedDurationMinutes} minute session
               </p>
+              {(activeSession.task || activeSession.project) && (
+                <div className="mt-3 flex justify-center">
+                  <SessionLinkBadges session={activeSession} />
+                </div>
+              )}
               <div className="mt-7 flex flex-wrap justify-center gap-3">
                 <button
                   type="button"
@@ -581,7 +919,7 @@ export default function FocusTracker({
                 How long can you comfortably focus?
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                Choose your preferred focus-session duration.
+                Choose your preferred focus-session duration and optional task or project link.
               </p>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -637,6 +975,8 @@ export default function FocusTracker({
                 </label>
               )}
 
+              {renderLinkSelectors("choose-focus")}
+
               <div className="mt-6 flex flex-wrap gap-3">
                 {tracker.preferredFocusDurationMinutes && (
                   <button
@@ -672,45 +1012,50 @@ export default function FocusTracker({
               </div>
             </section>
           ) : (
-            <section className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-7">
-              <div>
-                <p className="text-sm font-bold tracking-[0.14em] text-blue-700">
-                  READY WHEN YOU ARE
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-slate-900">
-                  Start a focus session
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Your preferred duration is{" "}
-                  <span className="font-semibold text-slate-800">
-                    {tracker.preferredFocusDurationMinutes} minutes
-                  </span>
-                  .
-                </p>
+            <section className="rounded-2xl border border-slate-200 bg-card p-5 shadow-sm sm:p-7">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-bold tracking-[0.14em] text-blue-700">
+                    READY WHEN YOU ARE
+                  </p>
+                  <h2 className="mt-2 text-xl font-semibold text-slate-900">
+                    Start a focus session
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Your preferred duration is{" "}
+                    <span className="font-semibold text-slate-800">
+                      {tracker.preferredFocusDurationMinutes} minutes
+                    </span>
+                    .
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => {
+                      requestFocusNotificationPermission().catch(() => {});
+                      submitAction({
+                        action: "start",
+                        durationMinutes: tracker.preferredFocusDurationMinutes,
+                        taskId: selectedTaskId || null,
+                        projectId: selectedProjectId || null,
+                      });
+                    }}
+                    className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
+                  >
+                    {isSaving ? "Starting..." : "Start focus session"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsChoosingDuration(true)}
+                    className="rounded-lg border border-slate-300 bg-card px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Change duration
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={() => {
-                    requestFocusNotificationPermission().catch(() => {});
-                    submitAction({
-                      action: "start",
-                      durationMinutes: tracker.preferredFocusDurationMinutes,
-                    });
-                  }}
-                  className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
-                >
-                  {isSaving ? "Starting..." : "Start focus session"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsChoosingDuration(true)}
-                  className="rounded-lg border border-slate-300 bg-card px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Change duration
-                </button>
-              </div>
+              {renderLinkSelectors("ready-focus")}
             </section>
           )}
 
@@ -784,7 +1129,7 @@ export default function FocusTracker({
                     : `Focus sessions for ${selectedDate}`}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Check off the sessions you completed to update your daily total.
+                  Check off completed sessions, or edit/delete mistaken entries.
                 </p>
               </div>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
@@ -807,7 +1152,7 @@ export default function FocusTracker({
                   </h3>
                   <p className="mt-1 text-sm text-slate-500">
                     {tracker.preferredFocusDurationMinutes
-                      ? `Each logged block adds ${formatManualDuration(tracker.preferredFocusDurationMinutes)} to your total.`
+                      ? `Each logged block adds ${formatManualDuration(tracker.preferredFocusDurationMinutes)} (linked to your selected task/project above if set).`
                       : "Choose your preferred focus duration above to add manual blocks."}
                   </p>
                 </div>
@@ -833,35 +1178,56 @@ export default function FocusTracker({
                     const minutes = Math.floor(session.elapsedSeconds / 60);
 
                     return (
-                      <li
-                        key={session.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
-                      >
-                        <label className="flex items-center gap-3 text-sm font-medium text-slate-800">
-                          <input
-                            type="checkbox"
-                            checked={session.isCompleted}
-                            disabled={isUpdating}
-                            onChange={(event) =>
-                              updateCompletion(session, event.target.checked)
-                            }
-                            className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
-                            aria-label={`Include ${formatManualDuration(minutes)} of manually recorded focus time`}
-                          />
-                          <span className="font-semibold">
-                            {formatManualDuration(minutes)}
-                          </span>
-                          <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-semibold text-violet-800">
-                            Manually Recorded
-                          </span>
-                        </label>
-                        <span className="text-xs font-medium text-slate-500">
-                          {isUpdating
-                            ? "Saving..."
-                            : session.isCompleted
-                              ? "Included in total"
-                              : "Not included"}
-                        </span>
+                      <li key={session.id} className="py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-800">
+                              <input
+                                type="checkbox"
+                                checked={session.isCompleted}
+                                disabled={isUpdating}
+                                onChange={(event) =>
+                                  updateCompletion(session, event.target.checked)
+                                }
+                                className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
+                                aria-label={`Include ${formatManualDuration(minutes)} of manually recorded focus time`}
+                              />
+                              <span className="font-semibold">
+                                {formatManualDuration(minutes)}
+                              </span>
+                              <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-semibold text-violet-800">
+                                Manually Recorded
+                              </span>
+                            </label>
+                            <SessionLinkBadges session={session} />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-medium text-slate-500">
+                              {isUpdating
+                                ? "Saving..."
+                                : session.isCompleted
+                                  ? "Included"
+                                  : "Not included"}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              onClick={() => startEditingSession(session)}
+                              className="rounded-lg border border-subtle px-2.5 py-1 text-xs font-medium text-secondary hover:bg-surface"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              onClick={() => setPendingDeleteSession(session)}
+                              className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                        {editingSessionId === session.id && renderEditForm(session)}
                       </li>
                     );
                   })}
@@ -910,41 +1276,60 @@ export default function FocusTracker({
                         : "In progress";
 
                     return (
-                      <li
-                        key={session.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-4"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-800">
-                            {formatClockTime(session.startedAt, timeZone)} – {endLabel}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {session.status === "FINISHED"
-                              ? `${formatFocusTime(session.elapsedSeconds)} focused`
-                              : `${session.plannedDurationMinutes} minute session`}
-                          </p>
+                      <li key={session.id} className="py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-800">
+                              {formatClockTime(session.startedAt, timeZone)} – {endLabel}
+                            </p>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {session.status === "FINISHED"
+                                ? `${formatFocusTime(session.elapsedSeconds)} focused`
+                                : `${session.plannedDurationMinutes} minute session`}
+                            </p>
+                            <SessionLinkBadges session={session} />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={session.isCompleted}
+                                disabled={!canComplete || isUpdating}
+                                onChange={(event) =>
+                                  updateCompletion(session, event.target.checked)
+                                }
+                                className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
+                                aria-label={`Mark focus session starting at ${formatClockTime(session.startedAt, timeZone)} as completed`}
+                              />
+                              {isUpdating
+                                ? "Saving..."
+                                : session.isCompleted
+                                  ? "Completed"
+                                  : canComplete
+                                    ? "Mark completed"
+                                    : session.status === "PAUSED"
+                                      ? "Paused"
+                                      : "In progress"}
+                            </label>
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              onClick={() => startEditingSession(session)}
+                              className="rounded-lg border border-subtle px-2.5 py-1 text-xs font-medium text-secondary hover:bg-surface"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              onClick={() => setPendingDeleteSession(session)}
+                              className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
-                        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={session.isCompleted}
-                            disabled={!canComplete || isUpdating}
-                            onChange={(event) =>
-                              updateCompletion(session, event.target.checked)
-                            }
-                            className="size-5 accent-emerald-600 disabled:cursor-not-allowed"
-                            aria-label={`Mark focus session starting at ${formatClockTime(session.startedAt, timeZone)} as completed`}
-                          />
-                          {isUpdating
-                            ? "Saving..."
-                            : session.isCompleted
-                              ? "Completed"
-                              : canComplete
-                                ? "Mark completed"
-                                : session.status === "PAUSED"
-                                  ? "Paused"
-                                  : "In progress"}
-                        </label>
+                        {editingSessionId === session.id && renderEditForm(session)}
                       </li>
                     );
                   })}
@@ -954,6 +1339,19 @@ export default function FocusTracker({
           </section>
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteSession)}
+        title="Delete focus entry?"
+        description="This focus session will be permanently removed from your daily and weekly reports."
+        confirmLabel="Delete entry"
+        isConfirming={Boolean(
+          pendingDeleteSession &&
+            updatingSessionIds.includes(pendingDeleteSession.id),
+        )}
+        onConfirm={confirmDeleteSession}
+        onCancel={() => setPendingDeleteSession(null)}
+      />
     </div>
   );
 }

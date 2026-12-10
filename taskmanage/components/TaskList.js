@@ -4,6 +4,10 @@ export default function TaskList({
   tasks,
   totalTasks,
   today,
+  projects = [],
+  goals = [],
+  selectedTaskIds = [],
+  onToggleSelect,
   hasActiveFilters,
   onClearFilters,
   isLoading,
@@ -13,7 +17,7 @@ export default function TaskList({
   onSave,
   onDelete,
   onToggleComplete,
-  showCelebrationForTaskId,
+  onStartFocus,
 }) {
   if (isLoading) {
     return (
@@ -69,11 +73,15 @@ export default function TaskList({
           key={task.id}
           task={task}
           today={today}
+          projects={projects}
+          goals={goals}
+          isSelected={selectedTaskIds.includes(task.id)}
+          onToggleSelect={onToggleSelect}
           isBusy={busyTaskIds.includes(task.id)}
           onSave={onSave}
           onDelete={onDelete}
           onToggleComplete={onToggleComplete}
-          showCelebration={showCelebrationForTaskId === task.id}
+          onStartFocus={onStartFocus}
         />
       ))}
     </div>

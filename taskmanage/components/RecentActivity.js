@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { formatRelativeTime } from "@/lib/relative-time";
 
 const actionStyles = {
@@ -27,6 +28,16 @@ const actionStyles = {
   TASK_RESTORED: {
     label: "Restored",
     icon: "M3 12a9 9 0 1 0 2.64-6.36L3 8m0-5v5h5",
+    color: "bg-blue-100 text-blue-700",
+  },
+  TASK_ARCHIVED: {
+    label: "Archived",
+    icon: "M3 4h18v4H3zM5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8m-9 4h4",
+    color: "bg-slate-100 text-slate-700",
+  },
+  TASK_UNARCHIVED: {
+    label: "Unarchived",
+    icon: "M3 4h18v4H3zM5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8m-7 8v-5m-2 2 2-2 2 2",
     color: "bg-blue-100 text-blue-700",
   },
   TASK_DELETED: {
@@ -149,9 +160,9 @@ export default function RecentActivity({ refreshKey, timeZone }) {
             </p>
           </div>
         </div>
-        <span className="hidden rounded-full border border-slate-200 bg-card px-3 py-1 text-xs font-medium text-slate-600 sm:inline-flex">
-          Latest 10
-        </span>
+        <Link href="/timeline" className="rounded-full border border-subtle bg-card px-3 py-1.5 text-xs font-semibold text-secondary hover:bg-surface">
+          View timeline
+        </Link>
       </div>
 
       {isLoading ? (

@@ -150,9 +150,14 @@ export function getLocalWeekRange(weekStart, timeZone) {
   };
 }
 
-export function summarizeWeeklyWork(weekStart, timeZone, sessions) {
+export function summarizeWeeklyWork(
+  weekStart,
+  timeZone,
+  sessions,
+  completions = [],
+) {
   const range = getLocalWeekRange(weekStart, timeZone);
-  if (!range || !Array.isArray(sessions)) {
+  if (!range || !Array.isArray(sessions) || !Array.isArray(completions)) {
     return null;
   }
 
@@ -160,6 +165,7 @@ export function summarizeWeeklyWork(weekStart, timeZone, sessions) {
     date: addCalendarDays(weekStart, index),
     sessions: [],
     totalSeconds: 0,
+    completionCount: 0,
   }));
   const daysByDate = new Map(days.map((day) => [day.date, day]));
 
@@ -176,6 +182,14 @@ export function summarizeWeeklyWork(weekStart, timeZone, sessions) {
     day.sessions.push(session);
     if (session.isCompleted && Number.isFinite(session.elapsedSeconds)) {
       day.totalSeconds += Math.max(0, session.elapsedSeconds);
+    }
+  }
+
+  for (const completion of completions) {
+    const dateKey = getLocalDateKey(completion, timeZone);
+    const day = daysByDate.get(dateKey);
+    if (day) {
+      day.completionCount += 1;
     }
   }
 

@@ -7,7 +7,7 @@ function getDayLabel(count) {
   return count === 1 ? "day" : "days";
 }
 
-export default function TaskStreakSummary({ tasks, timeZone }) {
+export default function TaskStreakSummary({ tasks, timeZone, currentStreak: storedCurrent, longestStreak: storedLongest }) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -15,10 +15,12 @@ export default function TaskStreakSummary({ tasks, timeZone }) {
     return () => window.clearInterval(interval);
   }, []);
 
-  const { currentStreak, bestStreak } = useMemo(
+  const calculatedStreaks = useMemo(
     () => calculateTaskStreaks(tasks, now, timeZone),
     [tasks, now, timeZone],
   );
+  const currentStreak = storedCurrent ?? calculatedStreaks.currentStreak;
+  const bestStreak = storedLongest ?? calculatedStreaks.bestStreak;
 
   return (
     <section

@@ -1,22 +1,28 @@
 import { prisma } from "@/lib/prisma";
 import { sendImmediateTaskReminder } from "@/lib/push-reminders";
-import { getTaskUserId, readJsonBody, toTaskResponse } from "@/lib/task-api";
+import {
+  getTaskUserId,
+  readJsonBody,
+  taskSelection,
+  toTaskResponse,
+  verifyTaskLinkOwnership,
+} from "@/lib/task-api";
 import { getNextTaskDueDate } from "@/lib/task-recurrence";
 import { getUserTimeZone } from "@/lib/user-time-zone";
 import { withJsonErrorHandling } from "@/lib/api-route";
 import { validateTaskInput } from "@/lib/task-validation";
+import { awardTaskCompletion, evaluateProjectCompletion, reverseTaskCompletion } from "@/lib/progression";
 
-const taskSelection = {
-  id: true,
-  title: true,
-  description: true,
-  status: true,
-  priority: true,
-  frequency: true,
-  dueDate: true,
-  completedAt: true,
-  createdAt: true,
-};
+function mergeProgression(base, extra) {
+  if (!extra) return base;
+  return {
+    ...extra,
+    xpDelta: (base?.xpDelta || 0) + extra.xpDelta,
+    levelBefore: base?.levelBefore || extra.levelBefore,
+    levelUp: extra.level > (base?.levelBefore || extra.levelBefore),
+    newAchievements: [...(base?.newAchievements || []), ...(extra.newAchievements || [])],
+  };
+}
 
 async function handleGET(_request, { params }) {
   const userId = await getTaskUserId();
@@ -56,12 +62,20 @@ async function handlePATCH(request, { params }) {
     return Response.json({ error: validation.error }, { status: 400 });
   }
 
+  const ownership = await verifyTaskLinkOwnership(prisma, userId, validation.data);
+  if (ownership.error) {
+    return Response.json({ error: ownership.error }, { status: 400 });
+  }
+
   const existingTask = await prisma.task.findFirst({
     where: { id, userId, deletedAt: null },
     select: {
       dueDate: true,
       status: true,
+      projectId: true,
       frequency: true,
+      recurrenceWeekdays: true,
+      archived: true,
       recurrenceOccurrences: {
         where: { status: "PENDING", deletedAt: null },
         take: 1,
@@ -77,13 +91,14 @@ async function handlePATCH(request, { params }) {
     Object.hasOwn(validation.data, "dueDate") &&
     existingTask.dueDate?.toISOString().slice(0, 10) !==
       validation.data.dueDate?.toISOString().slice(0, 10);
-  const updatedDueDate = Object.hasOwn(validation.data, "dueDate")
-    ? validation.data.dueDate
-    : existingTask.dueDate;
   const updatedFrequency = validation.data.frequency ?? existingTask.frequency;
-  if (updatedFrequency !== "NONE" && !updatedDueDate) {
+  const updatedWeekdays = Object.hasOwn(validation.data, "recurrenceWeekdays")
+    ? validation.data.recurrenceWeekdays
+    : existingTask.recurrenceWeekdays;
+
+  if (updatedFrequency === "CUSTOM" && updatedWeekdays.length === 0) {
     return Response.json(
-      { error: "Set a due date for a repeating task." },
+      { error: "Select at least one weekday for a custom repeating task." },
       { status: 400 },
     );
   }
@@ -95,19 +110,26 @@ async function handlePATCH(request, { params }) {
   const taskMarkedComplete =
     existingTask.status !== "COMPLETED" &&
     validation.data.status === "COMPLETED";
+  const archiveChanged =
+    Object.hasOwn(validation.data, "archived") &&
+    validation.data.archived !== existingTask.archived;
   const shouldResetReminder = dueDateChanged || taskReopened;
+  const updatedArchived = Object.hasOwn(validation.data, "archived")
+    ? validation.data.archived
+    : existingTask.archived;
   const createsNextOccurrence =
     existingTask.status !== "COMPLETED" &&
     validation.data.status === "COMPLETED" &&
-    updatedFrequency !== "NONE";
+    updatedFrequency !== "NONE" &&
+    !updatedArchived;
 
-  const { task, nextTask, removedNextTaskId } = await prisma.$transaction(async (transaction) => {
+  const { task, nextTask, removedNextTaskId, progression } = await prisma.$transaction(async (transaction) => {
     const result = await transaction.task.updateMany({
       where: {
         id,
         userId,
         deletedAt: null,
-        ...(createsNextOccurrence ? { status: existingTask.status } : {}),
+        ...(taskMarkedComplete || taskReopened ? { status: existingTask.status } : {}),
       },
       data: {
         ...validation.data,
@@ -125,6 +147,7 @@ async function handlePATCH(request, { params }) {
         }),
         nextTask: null,
         removedNextTaskId: null,
+        progression: null,
       };
     }
 
@@ -151,23 +174,41 @@ async function handlePATCH(request, { params }) {
     });
 
     if (!completedTask) {
-      return { task: null, nextTask: null, removedNextTaskId };
+      return { task: null, nextTask: null, removedNextTaskId, progression: null };
     }
+
+    let progression = taskMarkedComplete
+      ? await awardTaskCompletion(transaction, { userId, task: completedTask, timeZone, completedAt: completedTask.completedAt })
+      : taskReopened
+        ? await reverseTaskCompletion(transaction, { userId, taskId: completedTask.id, timeZone })
+        : null;
+    const activityAction = taskMarkedComplete
+      ? "TASK_COMPLETED"
+      : taskReopened
+        ? "TASK_REOPENED"
+        : archiveChanged
+          ? completedTask.archived
+            ? "TASK_ARCHIVED"
+            : "TASK_UNARCHIVED"
+          : "TASK_UPDATED";
 
     await transaction.taskActivity.create({
       data: {
-        action: taskMarkedComplete
-          ? "TASK_COMPLETED"
-          : taskReopened
-            ? "TASK_REOPENED"
-            : "TASK_UPDATED",
+        action: activityAction,
         taskTitle: completedTask.title,
+        taskId: completedTask.id,
         userId,
       },
     });
 
     if (!createsNextOccurrence) {
-      return { task: completedTask, nextTask: null, removedNextTaskId };
+      const projectProgression = await evaluateProjectCompletion(transaction, {
+        userId,
+        projectIds: [existingTask.projectId, completedTask.projectId, validation.data.projectId],
+        timeZone,
+      });
+      progression = mergeProgression(progression, projectProgression);
+      return { task: completedTask, nextTask: null, removedNextTaskId, progression };
     }
 
     const nextTask = await transaction.task.create({
@@ -177,11 +218,18 @@ async function handlePATCH(request, { params }) {
         status: "PENDING",
         priority: completedTask.priority,
         frequency: completedTask.frequency,
+        recurrenceWeekdays: completedTask.recurrenceWeekdays,
+        difficulty: completedTask.difficulty,
+        targetValue: completedTask.targetValue,
+        unit: completedTask.unit,
+        projectId: completedTask.projectId,
+        goalId: completedTask.goalId,
         dueDate: getNextTaskDueDate(
           completedTask.frequency,
           completedTask.dueDate,
           completedTask.completedAt,
           timeZone,
+          completedTask.recurrenceWeekdays,
         ),
         recurrenceParentId: completedTask.id,
         userId,
@@ -193,11 +241,19 @@ async function handlePATCH(request, { params }) {
       data: {
         action: "NEXT_OCCURRENCE_CREATED",
         taskTitle: nextTask.title,
+        taskId: nextTask.id,
         userId,
       },
     });
 
-    return { task: completedTask, nextTask, removedNextTaskId };
+    const projectProgression = await evaluateProjectCompletion(transaction, {
+      userId,
+      projectIds: [existingTask.projectId, completedTask.projectId, validation.data.projectId],
+      timeZone,
+    });
+    progression = mergeProgression(progression, projectProgression);
+
+    return { task: completedTask, nextTask, removedNextTaskId, progression };
   });
 
   if (!task) {
@@ -205,7 +261,7 @@ async function handlePATCH(request, { params }) {
   }
 
   let reminderWarning = null;
-  const reminderTarget = nextTask ?? (shouldResetReminder ? task : null);
+  const reminderTarget = nextTask ?? (shouldResetReminder && !task.archived ? task : null);
   if (reminderTarget) {
     try {
       reminderWarning = await sendImmediateTaskReminder({
@@ -223,6 +279,7 @@ async function handlePATCH(request, { params }) {
 
   return Response.json({
     task: toTaskResponse(task),
+    ...(progression ? { progression } : {}),
     ...(nextTask ? { nextTask: toTaskResponse(nextTask) } : {}),
     ...(removedNextTaskId ? { removedNextTaskId } : {}),
     ...(reminderWarning ? { reminderWarning } : {}),
@@ -236,13 +293,14 @@ async function handleDELETE(_request, { params }) {
   }
 
   const { id } = await params;
-  const deletedTask = await prisma.$transaction(async (transaction) => {
+  const timeZone = await getUserTimeZone(userId);
+  const result = await prisma.$transaction(async (transaction) => {
     const task = await transaction.task.findFirst({
       where: { id, userId, deletedAt: null },
-      select: { title: true },
+      select: { id: true, title: true, projectId: true },
     });
     if (!task) {
-      return null;
+      return { task: null, progression: null };
     }
 
     const deletedAt = new Date();
@@ -251,25 +309,31 @@ async function handleDELETE(_request, { params }) {
       data: { deletedAt },
     });
     if (result.count === 0) {
-      return null;
+      return { task: null, progression: null };
     }
 
     await transaction.taskActivity.create({
       data: {
         action: "TASK_DELETED",
         taskTitle: task.title,
+        taskId: id,
         userId,
       },
     });
 
-    return task;
+    const progression = await evaluateProjectCompletion(transaction, {
+      userId,
+      projectIds: [task.projectId],
+      timeZone,
+    });
+    return { task, progression };
   });
 
-  if (!deletedTask) {
+  if (!result.task) {
     return Response.json({ error: "Task not found." }, { status: 404 });
   }
 
-  return new Response(null, { status: 204 });
+  return Response.json({ deleted: true, ...(result.progression ? { progression: result.progression } : {}) });
 }
 
 export const GET = withJsonErrorHandling(handleGET);

@@ -8,6 +8,11 @@ import {
   validateFocusAction,
 } from "@/lib/focus-tracker";
 import {
+  focusSessionSelection,
+  toFocusSessionResponse,
+  verifyFocusLinkOwnership,
+} from "@/lib/focus-api";
+import {
   getFocusExpectedCompletionAt,
   getFocusResumeSchedule,
 } from "@/lib/focus-notifications";
@@ -15,42 +20,9 @@ import { sendFocusSessionCompletionPush } from "@/lib/focus-push";
 import { getTaskUserId, readJsonBody } from "@/lib/task-api";
 import { getUserTimeZone } from "@/lib/user-time-zone";
 import { withJsonErrorHandling } from "@/lib/api-route";
+import { refreshProgression } from "@/lib/progression";
 
 const activeStatuses = ["RUNNING", "PAUSED"];
-const focusSessionSelection = {
-  id: true,
-  userId: true,
-  startedAt: true,
-  endedAt: true,
-  manualDate: true,
-  plannedDurationMinutes: true,
-  elapsedSeconds: true,
-  activeSegmentStartedAt: true,
-  expectedCompletionAt: true,
-  status: true,
-  notificationStatus: true,
-  notificationAttempts: true,
-  source: true,
-  isCompleted: true,
-};
-
-function toFocusSessionResponse(session) {
-  return {
-    id: session.id,
-    startedAt: session.startedAt.toISOString(),
-    endedAt: session.endedAt?.toISOString() ?? null,
-    manualDate: session.manualDate?.toISOString().slice(0, 10) ?? null,
-    plannedDurationMinutes: session.plannedDurationMinutes,
-    elapsedSeconds: session.elapsedSeconds,
-    activeSegmentStartedAt:
-      session.activeSegmentStartedAt?.toISOString() ?? null,
-    expectedCompletionAt:
-      session.expectedCompletionAt?.toISOString() ?? null,
-    status: session.status,
-    source: session.source,
-    isCompleted: session.isCompleted,
-  };
-}
 
 async function findActiveSession(userId) {
   return prisma.focusSession.findFirst({
@@ -207,11 +179,20 @@ async function handlePOST(request) {
   }
 
   if (action === "add-manual-block") {
+    const ownership = await verifyFocusLinkOwnership(prisma, userId, {
+      taskId: validation.data.taskId ?? null,
+      projectId: validation.data.projectId ?? null,
+    });
+    if (ownership.error) {
+      return Response.json({ error: ownership.error }, { status: 400 });
+    }
+
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: { preferredFocusDurationMinutes: true },
     });
-    const durationMinutes = user?.preferredFocusDurationMinutes;
+    const durationMinutes =
+      validation.data.durationMinutes ?? user?.preferredFocusDurationMinutes;
     if (!durationMinutes) {
       return Response.json(
         { error: "Choose your preferred focus duration before adding a manual block." },
@@ -219,28 +200,44 @@ async function handlePOST(request) {
       );
     }
 
-    const session = await prisma.focusSession.create({
-      data: {
+    const durationSeconds = durationMinutes * 60;
+    const { session, progression } = await prisma.$transaction(async (transaction) => {
+      const createdSession = await transaction.focusSession.create({
+        data: {
         userId,
         startedAt: now,
         endedAt: now,
         manualDate: validation.data.manualDate,
         plannedDurationMinutes: durationMinutes,
-        elapsedSeconds: durationMinutes * 60,
+        elapsedSeconds: durationSeconds,
         status: "FINISHED",
         source: "MANUAL",
         isCompleted: true,
-      },
-      select: focusSessionSelection,
+        xpAwarded: durationMinutes,
+        taskId: validation.data.taskId ?? null,
+        projectId: validation.data.projectId ?? null,
+        },
+        select: focusSessionSelection,
+      });
+      const updatedProgression = await refreshProgression(transaction, userId, timeZone);
+      return { session: createdSession, progression: updatedProgression };
     });
 
     return Response.json(
-      { session: toFocusSessionResponse(session) },
+      { session: toFocusSessionResponse(session), progression },
       { status: 201 },
     );
   }
 
   if (action === "start") {
+    const ownership = await verifyFocusLinkOwnership(prisma, userId, {
+      taskId: validation.data.taskId ?? null,
+      projectId: validation.data.projectId ?? null,
+    });
+    if (ownership.error) {
+      return Response.json({ error: ownership.error }, { status: 400 });
+    }
+
     const { activeSession } = await finishExpiredSession(
       await findActiveSession(userId),
       now,
@@ -285,6 +282,8 @@ async function handlePOST(request) {
             validation.data.durationMinutes,
           ),
           notificationStatus: hasFocusNotifications ? "PENDING" : "NOT_SCHEDULED",
+          taskId: validation.data.taskId ?? null,
+          projectId: validation.data.projectId ?? null,
         },
         select: focusSessionSelection,
       });

@@ -77,3 +77,24 @@ test("groups timer sessions by the user's local date and manual sessions by reco
   assert.equal(summary.days[2].sessions.length, 1);
   assert.equal(summary.mostProductiveDay.date, "2026-12-01");
 });
+
+test("groups task completions by the user's local calendar date", () => {
+  const summary = summarizeWeeklyWork(
+    "2026-11-30",
+    "Asia/Kolkata",
+    [],
+    [
+      "2026-11-30T18:29:00.000Z",
+      "2026-11-30T18:31:00.000Z",
+      "2026-12-02T10:00:00.000Z",
+    ],
+  );
+
+  assert.equal(summary.days[0].completionCount, 1);
+  assert.equal(summary.days[1].completionCount, 1);
+  assert.equal(summary.days[2].completionCount, 1);
+  assert.equal(
+    summary.days.reduce((total, day) => total + day.completionCount, 0),
+    3,
+  );
+});

@@ -102,11 +102,11 @@ async function requestWeeklySessions(weekStart, signal) {
   if (!response.ok) {
     throw new Error(data?.error || "Could not load weekly work insights.");
   }
-  if (!Array.isArray(data.sessions)) {
-    throw new Error("The server returned an invalid weekly session list.");
+  if (!Array.isArray(data.sessions) || !Array.isArray(data.completions)) {
+    throw new Error("The server returned invalid weekly work trends.");
   }
 
-  return data.sessions;
+  return data;
 }
 
 export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" }) {
@@ -141,11 +141,16 @@ export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" })
       setError("");
 
       try {
-        const sessions = await requestWeeklySessions(
+        const weeklyWork = await requestWeeklySessions(
           weekStart,
           controller.signal,
         );
-        const result = summarizeWeeklyWork(weekStart, timeZone, sessions);
+        const result = summarizeWeeklyWork(
+          weekStart,
+          timeZone,
+          weeklyWork.sessions,
+          weeklyWork.completions,
+        );
         if (!result) {
           throw new Error("Could not summarize the selected week.");
         }
@@ -215,6 +220,11 @@ export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" })
         (_, index) => chartMaximumHours - index * 2,
       ),
     [chartMaximumHours],
+  );
+  const chartMaximumCompletions = useMemo(
+    () =>
+      Math.max(1, ...(summary?.days.map((day) => day.completionCount) ?? [])),
+    [summary],
   );
 
   function navigateToPreviousWeek() {
@@ -296,10 +306,10 @@ export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" })
         </div>
       ) : (
         <>
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <article className="rounded-xl bg-violet-50 p-4">
               <p className="text-sm font-medium text-violet-800">
-                Total hours worked this week
+                Total focus time this week
               </p>
               <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
                 {formatFocusTime(summary.totalSeconds)}
@@ -312,6 +322,18 @@ export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" })
               <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
                 {formatFocusTime(summary.averageSeconds)}
               </p>
+            </article>
+            <article className="rounded-xl bg-slate-50 p-4">
+              <p className="text-sm font-medium text-slate-600">
+                Tasks completed
+              </p>
+              <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
+                {summary.days.reduce(
+                  (total, day) => total + day.completionCount,
+                  0,
+                )}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">This week</p>
             </article>
             <article className="rounded-xl bg-slate-50 p-4">
               <p className="text-sm font-medium text-slate-600">
@@ -409,6 +431,50 @@ export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" })
             </div>
           </div>
 
+          <div className="mt-7">
+            <h3 className="mb-3 font-semibold text-slate-800">
+              Task completions by day
+            </h3>
+            <div className="grid grid-cols-7 gap-1 sm:gap-3">
+              {summary.days.map((day) => {
+                const selected = day.date === selectedDate;
+                const barHeight =
+                  (day.completionCount / chartMaximumCompletions) * 100;
+
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={`${formatDate(day.date)}: ${day.completionCount} ${day.completionCount === 1 ? "task" : "tasks"} completed`}
+                    onClick={() => setSelectedDateOverride(day.date)}
+                    className={`flex min-w-0 flex-col items-center rounded-t-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
+                      selected ? "bg-emerald-50" : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className="mb-1 text-xs font-medium text-slate-600">
+                      {day.completionCount}
+                    </span>
+                    <span className="flex h-24 w-full items-end justify-center rounded-t-md bg-slate-100">
+                      <span
+                        className={`w-5 rounded-t-md bg-emerald-500 transition-[height] duration-300 sm:w-8 ${
+                          selected ? "bg-emerald-700" : "group-hover:bg-emerald-600"
+                        }`}
+                        style={{
+                          height: `${barHeight}%`,
+                          minHeight: day.completionCount > 0 ? "4px" : "0",
+                        }}
+                      />
+                    </span>
+                    <span className="mt-2 text-xs font-medium text-slate-600">
+                      {formatDayName(day.date)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {selectedDay && (
             <section
               aria-labelledby="weekly-work-day-heading"
@@ -425,6 +491,10 @@ export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" })
                   {formatFocusTime(selectedDay.totalSeconds)} completed
                 </p>
               </div>
+              <p className="mt-1 text-sm text-slate-600">
+                {selectedDay.completionCount}{" "}
+                {selectedDay.completionCount === 1 ? "task" : "tasks"} completed
+              </p>
               {completedSelectedSessions.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-500">
                   No completed sessions with recorded time for this day.
@@ -496,9 +566,9 @@ export default function WeeklyWorkInsights({ refreshKey = 0, timeZone = "UTC" })
           )}
 
           <p className="mt-4 text-xs text-slate-500">
-            Weekly totals include completed sessions only. Timer sessions are
-            assigned to the local date they started; manual sessions use their
-            recorded date.
+            Focus totals include completed sessions only. Timer sessions use
+            their local start date; manual sessions use their recorded date.
+            Task completions are grouped by their event time in {timeZone}.
           </p>
         </>
       )}

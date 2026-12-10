@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getNextTaskDueDate } from "./task-recurrence.js";
+import { formatRecurrenceWeekdays, getNextTaskDueDate } from "./task-recurrence.js";
 
 test("calculates daily and weekly due dates across month boundaries", () => {
   const fromDate = new Date("2026-12-31T00:00:00.000Z");
@@ -92,4 +92,30 @@ test("calculates a following occurrence from the prior occurrence's scheduled da
     ).toISOString(),
     "2026-12-10T00:00:00.000Z",
   );
+});
+
+test("calculates custom weekday schedules and handles habits without initial due date", () => {
+  // 2026-12-09 is Wednesday (day 3); Mon/Wed/Fri = [1, 3, 5]
+  const wed = new Date("2026-12-09T00:00:00.000Z");
+  assert.equal(
+    getNextTaskDueDate(
+      "CUSTOM",
+      wed,
+      new Date("2026-12-09T12:00:00.000Z"),
+      "UTC",
+      [1, 3, 5],
+    ).toISOString(),
+    "2026-12-11T00:00:00.000Z",
+  );
+  assert.equal(
+    getNextTaskDueDate(
+      "CUSTOM",
+      null,
+      new Date("2026-12-11T12:00:00.000Z"),
+      "UTC",
+      [1, 3, 5],
+    ).toISOString(),
+    "2026-12-14T00:00:00.000Z",
+  );
+  assert.equal(formatRecurrenceWeekdays([5, 1, 3]), "Mon, Wed, Fri");
 });

@@ -16,6 +16,7 @@ test("validates and normalizes a new task", () => {
       status: "PENDING",
       priority: "MEDIUM",
       frequency: "NONE",
+      recurrenceWeekdays: [],
       dueDate: new Date("2026-12-02T00:00:00.000Z"),
     },
   });
@@ -39,21 +40,68 @@ test("validates partial updates and rejects empty updates", () => {
   assert.match(validateTaskInput({}, { partial: true }).error, /at least one field/);
 });
 
-test("accepts recurring tasks only with a due date", () => {
+test("allows recurring tasks without an initial due date and validates custom weekdays", () => {
   assert.deepEqual(
     validateTaskInput({
       title: "Take vitamins",
       frequency: "DAILY",
-      dueDate: "2026-12-03",
-    }).data.frequency,
-    "DAILY",
+    }).data.dueDate,
+    null,
+  );
+  assert.deepEqual(
+    validateTaskInput({
+      title: "Gym",
+      frequency: "CUSTOM",
+      recurrenceWeekdays: [5, 1, 3, 1],
+    }).data.recurrenceWeekdays,
+    [1, 3, 5],
   );
   assert.match(
-    validateTaskInput({ title: "Take vitamins", frequency: "DAILY" }).error,
-    /due date for a repeating task/,
+    validateTaskInput({
+      title: "Gym",
+      frequency: "CUSTOM",
+      recurrenceWeekdays: [],
+    }).error,
+    /Select at least one weekday/,
   );
   assert.match(
     validateTaskInput({ title: "Task", frequency: "YEARLY" }).error,
     /valid task frequency/,
+  );
+});
+
+test("validates difficulty, quantitative targets, archiving, mood, and note", () => {
+  const result = validateTaskInput({
+    title: "Read book",
+    difficulty: "HARD",
+    targetValue: "10",
+    unit: " pages ",
+    archived: true,
+    mood: 5,
+    note: " Great chapter ",
+    projectId: "proj_1",
+    goalId: "goal_1",
+  });
+
+  assert.equal(result.data.difficulty, "HARD");
+  assert.equal(result.data.targetValue, 10);
+  assert.equal(result.data.unit, "pages");
+  assert.equal(result.data.archived, true);
+  assert.equal(result.data.mood, 5);
+  assert.equal(result.data.note, "Great chapter");
+  assert.equal(result.data.projectId, "proj_1");
+  assert.equal(result.data.goalId, "goal_1");
+
+  assert.match(
+    validateTaskInput({ title: "Task", mood: 6 }).error,
+    /from 1 to 5/,
+  );
+  assert.match(
+    validateTaskInput({ title: "Task", targetValue: -2 }).error,
+    /positive number/,
+  );
+  assert.match(
+    validateTaskInput({ title: "Task", difficulty: "EXTREME" }).error,
+    /valid difficulty/,
   );
 });

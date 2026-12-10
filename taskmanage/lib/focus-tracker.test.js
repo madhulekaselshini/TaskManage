@@ -8,6 +8,7 @@ import {
   hasFocusSessionExpired,
   validateFocusAction,
   validateFocusDuration,
+  validateFocusSessionPatch,
   validateManualFocusDate,
 } from "./focus-tracker.js";
 
@@ -21,8 +22,16 @@ test("accepts preferred and custom focus durations within the allowed range", ()
   }
 });
 
-test("validates focus actions and rejects unsupported request fields", () => {
-  assert.equal(validateFocusAction({ action: "start", durationMinutes: 50 }).error, undefined);
+test("validates focus actions including optional task and project links", () => {
+  assert.equal(
+    validateFocusAction({
+      action: "start",
+      durationMinutes: 50,
+      taskId: "task_1",
+      projectId: "proj_1",
+    }).error,
+    undefined,
+  );
   assert.equal(
     validateFocusAction({ action: "start", durationMinutes: 50, userId: "x" }).error,
     "Focus tracker data contains unsupported fields.",
@@ -33,6 +42,8 @@ test("validates focus actions and rejects unsupported request fields", () => {
     validateFocusAction({
       action: "add-manual-block",
       date: "2026-12-05",
+      durationMinutes: 45,
+      projectId: "proj_1",
     }).error,
     undefined,
   );
@@ -40,7 +51,7 @@ test("validates focus actions and rejects unsupported request fields", () => {
     validateFocusAction({
       action: "add-manual-block",
       date: "2026-12-05",
-      durationMinutes: 90,
+      durationMinutes: 999,
     }).error,
   );
   assert.ok(
@@ -48,6 +59,44 @@ test("validates focus actions and rejects unsupported request fields", () => {
       action: "add-manual-block",
       date: "2026-02-31",
     }).error,
+  );
+});
+
+test("validates focus session edits for manual and timer entries", () => {
+  const now = new Date("2026-12-05T10:00:00.000Z");
+  const manualSession = {
+    source: "MANUAL",
+    status: "FINISHED",
+    plannedDurationMinutes: 30,
+  };
+  const timerSession = {
+    source: "TIMER",
+    status: "FINISHED",
+    plannedDurationMinutes: 50,
+  };
+
+  const manualPatch = validateFocusSessionPatch(
+    { durationMinutes: 45, manualDate: "2026-12-04", taskId: "t1", isCompleted: true },
+    manualSession,
+    "UTC",
+    now,
+  );
+  assert.equal(manualPatch.data.elapsedSeconds, 2700);
+  assert.equal(manualPatch.data.plannedDurationMinutes, 45);
+  assert.equal(manualPatch.data.manualDate.toISOString(), "2026-12-04T00:00:00.000Z");
+
+  const timerPatch = validateFocusSessionPatch(
+    { durationMinutes: 25, projectId: null },
+    timerSession,
+    "UTC",
+    now,
+  );
+  assert.equal(timerPatch.data.elapsedSeconds, 1500);
+  assert.equal(timerPatch.data.plannedDurationMinutes, 50);
+
+  assert.match(
+    validateFocusSessionPatch({ manualDate: "2026-12-04" }, timerSession, "UTC", now).error,
+    /manually recorded/,
   );
 });
 

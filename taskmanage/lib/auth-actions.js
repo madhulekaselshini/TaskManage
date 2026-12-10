@@ -88,7 +88,7 @@ export async function loginUser(_previousState, formData) {
     await signIn("credentials", {
       email,
       password,
-      redirectTo: "/",
+      redirectTo: "/onboarding",
     });
   } catch (error) {
     unstable_rethrow(error);

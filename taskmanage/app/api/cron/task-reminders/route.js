@@ -32,7 +32,6 @@ async function handleGET(request) {
   const expiredTasks = await prisma.task.deleteMany({
     where: { deletedAt: { lte: getDeletedTaskCutoff() } },
   });
-
   const vapidPublicKey = process.env.VAPID_PUBLIC_KEY;
   const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
   const vapidSubject = process.env.VAPID_SUBJECT;
@@ -54,6 +53,7 @@ async function handleGET(request) {
       where: {
         ...(lastId ? { id: { gt: lastId } } : {}),
         deletedAt: null,
+        archived: false,
         dueDate: { gte: utcToday, lt: candidateEnd },
         reminderSentFor: null,
         status: { in: reminderStatuses },
@@ -112,7 +112,11 @@ async function handleGET(request) {
 
   if (failed > 0) {
     return Response.json(
-      { sent, failed, expiredDeletedTasks: expiredTasks.count },
+      {
+        sent,
+        failed,
+        expiredDeletedTasks: expiredTasks.count,
+      },
       { status: 500 },
     );
   }
