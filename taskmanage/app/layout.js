@@ -41,7 +41,7 @@ export default async function RootLayout({ children }) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <head>
+      <body className="min-h-full flex flex-col bg-app text-primary">
         <Script id="theme-init" strategy="beforeInteractive">
           {`try {
             const theme = localStorage.getItem("taskmanage-theme") || "system";
@@ -51,8 +51,6 @@ export default async function RootLayout({ children }) {
             document.documentElement.classList.toggle("dark-theme", isDark);
           } catch {}`}
         </Script>
-      </head>
-      <body className="min-h-full flex flex-col bg-app text-primary">
         <a
           href="#main-content"
           className="sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:not-sr-only focus:rounded-lg focus:bg-card focus:px-4 focus:py-3 focus:text-primary focus:shadow-lg"
