@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 
 const csvDatasets = [
   ["tasks", "Tasks"],
@@ -18,7 +19,7 @@ function getFilename(response, fallback) {
 }
 
 async function downloadFile(url, fallbackName) {
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetchWithRecovery(url, { cache: "no-store" });
   if (!response.ok) {
     let data;
     try {

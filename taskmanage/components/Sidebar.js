@@ -67,12 +67,17 @@ function NavIcon({ name }) {
   return <svg {...shared}>{paths[name]}</svg>;
 }
 
-function ProfileLink({ onClick }) {
+function ProfileLink({ onClick, active = false }) {
   return (
     <Link
       href="/profile"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-secondary hover:bg-surface hover:text-primary"
+      aria-current={active ? "page" : undefined}
+      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${
+        active
+          ? "bg-accent-blue-soft font-semibold text-accent-blue"
+          : "text-secondary hover:bg-surface hover:text-primary"
+      }`}
     >
       <NavIcon name="profile" />
       <span>Profile</span>
@@ -154,7 +159,7 @@ export default function Sidebar({
               </li>
             ))}
             <li>
-              <ProfileLink />
+              <ProfileLink active={activeView === "profile"} />
             </li>
           </ul>
         </nav>
@@ -219,7 +224,10 @@ export default function Sidebar({
                 </li>
               ))}
               <li>
-                <ProfileLink onClick={() => setIsDrawerOpen(false)} />
+                <ProfileLink
+                  active={activeView === "profile"}
+                  onClick={() => setIsDrawerOpen(false)}
+                />
               </li>
             </ul>
           </section>

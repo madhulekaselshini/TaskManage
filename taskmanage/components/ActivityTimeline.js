@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatRelativeTime } from "@/lib/relative-time";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 import TaskStreakSummary from "./TaskStreakSummary";
 
 const filters = [
@@ -32,7 +33,7 @@ async function requestActivities(category, cursor, signal) {
     params.set("cursor", cursor);
   }
 
-  const response = await fetch(`/api/activity?${params}`, {
+  const response = await fetchWithRecovery(`/api/activity?${params}`, {
     cache: "no-store",
     signal,
   });
@@ -91,7 +92,6 @@ export default function ActivityTimeline({ tasks, timeZone, refreshKey = 0 }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState("");
-  const [retryKey, setRetryKey] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -135,7 +135,7 @@ export default function ActivityTimeline({ tasks, timeZone, refreshKey = 0 }) {
 
     loadTimeline();
     return () => controller.abort();
-  }, [category, refreshKey, retryKey]);
+  }, [category, refreshKey]);
 
   async function loadMore() {
     if (!nextCursor || isLoadingMore) {
@@ -209,15 +209,6 @@ export default function ActivityTimeline({ tasks, timeZone, refreshKey = 0 }) {
             <p role="alert" className="text-sm text-red-700">
               {error}
             </p>
-            {!isLoading && !isLoadingMore && (
-              <button
-                type="button"
-                onClick={() => setRetryKey((current) => current + 1)}
-                className="mt-2 text-sm font-semibold text-red-800 underline"
-              >
-                Try again
-              </button>
-            )}
           </div>
         )}
 

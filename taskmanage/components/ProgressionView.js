@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 
 const ranks = [
   { level: 5, title: "Apprentice" }, { level: 10, title: "Achiever" },
@@ -14,7 +15,7 @@ export default function ProgressionView() {
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/progression", { cache: "no-store", signal: controller.signal })
+    fetchWithRecovery("/api/progression", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data?.error || "Could not load progression.");

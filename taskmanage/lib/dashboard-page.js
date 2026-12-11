@@ -27,6 +27,7 @@ export async function loadDashboardProps() {
   return {
     userName,
     initialTimeZone,
+    initialTimeZoneInitialized: Boolean(user?.timeZoneInitialized),
     initialQuote,
     initialNow: initialNow.toISOString(),
   };

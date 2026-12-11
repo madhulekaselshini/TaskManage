@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 
 const avatarColors = {
   blue: "#2563eb", green: "#059669", violet: "#7c3aed",
@@ -28,7 +29,7 @@ export default function ProfileView() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/user/profile", { cache: "no-store", signal: controller.signal })
+    fetchWithRecovery("/api/user/profile", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data?.error || "Could not load your profile.");
@@ -57,10 +58,10 @@ export default function ProfileView() {
   }
 
   const initials = (name || profile?.email || "TM").split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-  if (!profile && !error) return <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 p-6"><p role="status" className="rounded-xl border border-subtle bg-card p-5 text-secondary">Loading profile…</p></main>;
+  if (!profile && !error) return <div className="mx-auto w-full max-w-5xl flex-1 p-6"><p role="status" className="rounded-xl border border-subtle bg-card p-5 text-secondary">Loading profile…</p></div>;
 
   return (
-    <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-sm font-semibold uppercase tracking-wide text-accent-blue">Your account</p><h1 className="mt-1 text-3xl font-bold text-primary">Profile</h1></div>
         <Link href="/settings" className="rounded-lg border border-subtle bg-card px-3 py-2 text-sm font-semibold text-secondary hover:bg-surface">Settings</Link>
@@ -94,6 +95,6 @@ export default function ProfileView() {
       </>}
       {error && <p role="alert" className="mt-4 text-sm text-accent-red">{error}</p>}
       {message && <p role="status" className="mt-4 text-sm text-accent-green">{message}</p>}
-    </main>
+    </div>
   );
 }

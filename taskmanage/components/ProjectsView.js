@@ -270,7 +270,6 @@ export default function ProjectsView({
   goals = [],
   isLoading,
   loadError,
-  onRetry,
   onProjectsChanged,
   onToggleTaskComplete,
   onCreateTaskInProject,
@@ -433,13 +432,6 @@ export default function ProjectsView({
       ) : loadError ? (
         <div className="rounded-xl border border-red-200 bg-card p-6 text-center">
           <p role="alert" className="text-sm text-red-700">{loadError}</p>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-3 rounded-lg border border-subtle px-3 py-2 text-sm font-medium text-secondary hover:bg-surface"
-          >
-            Try again
-          </button>
         </div>
       ) : filteredProjects.length === 0 ? (
         <div className="rounded-xl border border-dashed border-subtle bg-card p-10 text-center">

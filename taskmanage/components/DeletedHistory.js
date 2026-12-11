@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import ConfirmDialog from "./ConfirmDialog";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 
 async function readJsonResponse(response, fallback = "The request failed.") {
   let data;
@@ -68,7 +69,7 @@ export default function DeletedHistory({ onRestore, timeZone }) {
       setLoadError("");
 
       try {
-        const response = await fetch("/api/tasks/deleted", {
+        const response = await fetchWithRecovery("/api/tasks/deleted", {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -217,13 +218,6 @@ export default function DeletedHistory({ onRestore, timeZone }) {
           <p role="alert" className="text-sm text-red-700">
             {loadError}
           </p>
-          <button
-            type="button"
-            onClick={() => setReloadKey((current) => current + 1)}
-            className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            Try again
-          </button>
         </div>
       ) : visibleTasks.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-card px-6 py-10 text-center">

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 
 async function requestAnalytics(taskId, signal) {
-  const response = await fetch(`/api/tasks/${taskId}/analytics`, {
+  const response = await fetchWithRecovery(`/api/tasks/${taskId}/analytics`, {
     cache: "no-store",
     signal,
   });
@@ -58,7 +59,6 @@ export default function TaskCompletionAnalytics({ taskId, timeZone }) {
   const [analytics, setAnalytics] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -87,7 +87,7 @@ export default function TaskCompletionAnalytics({ taskId, timeZone }) {
 
     loadAnalytics();
     return () => controller.abort();
-  }, [taskId, retryKey]);
+  }, [taskId]);
 
   const maxDailyCount = Math.max(
     1,
@@ -120,13 +120,6 @@ export default function TaskCompletionAnalytics({ taskId, timeZone }) {
           <p role="alert" className="text-sm text-red-700">
             {error}
           </p>
-          <button
-            type="button"
-            onClick={() => setRetryKey((current) => current + 1)}
-            className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-sm font-semibold text-red-800 hover:bg-red-200"
-          >
-            Try again
-          </button>
         </div>
       ) : isLoading || !analytics ? (
         <p role="status" className="mt-5 rounded-xl bg-slate-50 p-8 text-center text-sm text-slate-500">

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatRelativeTime } from "@/lib/relative-time";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 
 const actionStyles = {
   TASK_CREATED: {
@@ -59,7 +60,7 @@ const fallbackActionStyle = {
 };
 
 async function getActivities(signal) {
-  const response = await fetch("/api/activity", {
+  const response = await fetchWithRecovery("/api/activity", {
     cache: "no-store",
     signal,
   });
@@ -88,7 +89,6 @@ export default function RecentActivity({ refreshKey, timeZone }) {
   const [activities, setActivities] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [retryKey, setRetryKey] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -120,7 +120,7 @@ export default function RecentActivity({ refreshKey, timeZone }) {
 
     loadActivities();
     return () => controller.abort();
-  }, [refreshKey, retryKey]);
+  }, [refreshKey]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -186,13 +186,6 @@ export default function RecentActivity({ refreshKey, timeZone }) {
           <p role="alert" className="text-sm text-red-700">
             {error}
           </p>
-          <button
-            type="button"
-            onClick={() => setRetryKey((current) => current + 1)}
-            className="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
-          >
-            Try again
-          </button>
         </div>
       ) : activities.length === 0 ? (
         <div className="flex flex-col items-center px-5 py-10 text-center sm:px-6">

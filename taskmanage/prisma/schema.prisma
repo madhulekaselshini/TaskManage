@@ -6,6 +6,227 @@ datasource db {
   provider = "postgresql"
 }
 
+model User {
+  id                            String              @id @default(cuid())
+  name                          String?
+  email                         String              @unique
+  passwordHash                  String?
+  createdAt                     DateTime            @default(now())
+  updatedAt                     DateTime            @updatedAt
+  preferredFocusDurationMinutes Int?
+  timeZone                      String              @default("UTC")
+  timeZoneInitialized           Boolean             @default(false)
+  totalXp                       Int                 @default(0)
+  level                         Int                 @default(1)
+  rankTitle                     String              @default("Novice")
+  currentStreak                 Int                 @default(0)
+  longestStreak                 Int                 @default(0)
+  onboardingCompleted           Boolean             @default(false)
+  avatarColor                   String              @default("blue")
+  aiCoachEnabled                Boolean             @default(false)
+  focusSessions                 FocusSession[]
+  goals                         Goal[]
+  projects                      Project[]
+  pushSubscriptions             PushSubscription[]
+  savedFilterViews              SavedFilterView[]
+  tasks                         Task[]
+  taskActivities                TaskActivity[]
+  taskCompletionLogs            TaskCompletionLog[]
+  achievements                  UserAchievement[]
+}
+
+model Task {
+  id                    String          @id @default(cuid())
+  title                 String
+  description           String?
+  status                TaskStatus      @default(PENDING)
+  priority              TaskPriority    @default(MEDIUM)
+  dueDate               DateTime?       @db.Date
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  userId                String
+  reminderSentFor       DateTime?       @db.Date
+  frequency             TaskFrequency   @default(NONE)
+  recurrenceParentId    String?
+  completedAt           DateTime?
+  deletedAt             DateTime?
+  recurrenceWeekdays    Int[]           @default([])
+  archived              Boolean         @default(false)
+  difficulty            TaskDifficulty?
+  targetValue           Float?
+  unit                  String?
+  note                  String?
+  mood                  Int?
+  projectId             String?
+  goalId                String?
+  focusSessions         FocusSession[]
+  goal                  Goal?           @relation(fields: [goalId], references: [id])
+  project               Project?        @relation(fields: [projectId], references: [id])
+  recurrenceParent      Task?           @relation("TaskOccurrences", fields: [recurrenceParentId], references: [id])
+  recurrenceOccurrences Task[]          @relation("TaskOccurrences")
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activityLogs          TaskActivity[]
+
+  @@index([userId, status])
+  @@index([userId, dueDate])
+  @@index([userId, archived, deletedAt])
+  @@index([dueDate, status, reminderSentFor])
+  @@index([recurrenceParentId])
+  @@index([projectId])
+  @@index([goalId])
+  @@index([deletedAt])
+  @@index([userId, deletedAt])
+}
+
+model Project {
+  id                  String         @id @default(cuid())
+  title               String
+  description         String?
+  kind                ProjectKind    @default(PROJECT)
+  startDate           DateTime?      @db.Date
+  endDate             DateTime?      @db.Date
+  targetCompletionPct Int            @default(100)
+  color               String         @default("blue")
+  icon                String         @default("folder")
+  archived            Boolean        @default(false)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  userId              String
+  goalId              String?
+  completionXpAwarded Boolean        @default(false)
+  completionXp        Int            @default(0)
+  focusSessions       FocusSession[]
+  goal                Goal?          @relation(fields: [goalId], references: [id])
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks               Task[]
+
+  @@index([userId, archived])
+  @@index([goalId])
+}
+
+model Goal {
+  id                 String     @id @default(cuid())
+  title              String
+  outcomeDescription String?
+  targetDate         DateTime?  @db.Date
+  status             GoalStatus @default(ACTIVE)
+  color              String     @default("violet")
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  userId             String
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects           Project[]
+  tasks              Task[]
+
+  @@index([userId, status])
+}
+
+model SavedFilterView {
+  id        String   @id @default(cuid())
+  name      String
+  filters   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model PushSubscription {
+  id                        String   @id @default(cuid())
+  endpoint                  String   @unique
+  p256dh                    String
+  auth                      String
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+  userId                    String
+  taskRemindersEnabled      Boolean  @default(true)
+  focusNotificationsEnabled Boolean  @default(false)
+  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model TaskActivity {
+  id        String             @id @default(cuid())
+  action    TaskActivityAction
+  taskTitle String
+  createdAt DateTime           @default(now())
+  userId    String
+  taskId    String?
+  task      Task?              @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, taskId, action, createdAt])
+  @@index([taskId])
+}
+
+model FocusSession {
+  id                     String                  @id @default(cuid())
+  startedAt              DateTime                @default(now())
+  endedAt                DateTime?
+  plannedDurationMinutes Int
+  elapsedSeconds         Int                     @default(0)
+  activeSegmentStartedAt DateTime?
+  status                 FocusSessionStatus      @default(RUNNING)
+  isCompleted            Boolean                 @default(false)
+  createdAt              DateTime                @default(now())
+  userId                 String
+  source                 FocusSessionSource      @default(TIMER)
+  manualDate             DateTime?               @db.Date
+  expectedCompletionAt   DateTime?
+  notificationStatus     FocusNotificationStatus @default(NOT_SCHEDULED)
+  notificationSentAt     DateTime?
+  notificationClaimedAt  DateTime?
+  notificationAttempts   Int                     @default(0)
+  taskId                 String?
+  projectId              String?
+  xpAwarded              Int                     @default(0)
+  project                Project?                @relation(fields: [projectId], references: [id])
+  task                   Task?                   @relation(fields: [taskId], references: [id])
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([userId, status])
+  @@index([userId, manualDate])
+  @@index([userId, taskId])
+  @@index([userId, projectId])
+  @@index([notificationStatus, expectedCompletionAt])
+}
+
+model TaskCompletionLog {
+  id               String    @id @default(cuid())
+  taskId           String
+  taskTitle        String
+  completedAt      DateTime  @default(now())
+  completionDate   DateTime  @db.Date
+  baseXp           Int
+  streakMultiplier Float     @default(1)
+  xpAwarded        Int
+  reversedAt       DateTime?
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, completionDate])
+  @@index([userId, taskId, completedAt])
+  @@index([userId, taskId, reversedAt])
+  @@index([userId, reversedAt])
+}
+
+model UserAchievement {
+  id             String   @id @default(cuid())
+  achievementKey String
+  unlockedAt     DateTime @default(now())
+  rewardXp       Int      @default(0)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementKey])
+  @@index([userId, unlockedAt])
+}
+
 enum TaskStatus {
   PENDING
   IN_PROGRESS
@@ -48,169 +269,12 @@ enum TaskActivityAction {
   TASK_UPDATED
   TASK_COMPLETED
   TASK_REOPENED
+  TASK_DELETED
+  NEXT_OCCURRENCE_CREATED
   TASK_RESTORED
   TASK_ARCHIVED
   TASK_UNARCHIVED
-  TASK_DELETED
-  NEXT_OCCURRENCE_CREATED
   LEVEL_REACHED
-}
-
-model User {
-  id                            String             @id @default(cuid())
-  name                          String?
-  email                         String             @unique
-  timeZone                      String             @default("UTC")
-  timeZoneInitialized           Boolean            @default(false)
-  onboardingCompleted           Boolean            @default(false)
-  aiCoachEnabled                Boolean            @default(false)
-  avatarColor                   String             @default("blue")
-  passwordHash                  String?
-  preferredFocusDurationMinutes Int?
-  totalXp                       Int                @default(0)
-  level                         Int                @default(1)
-  rankTitle                     String             @default("Novice")
-  currentStreak                 Int                @default(0)
-  longestStreak                 Int                @default(0)
-  createdAt                     DateTime           @default(now())
-  updatedAt                     DateTime           @updatedAt
-  tasks                         Task[]
-  projects                      Project[]
-  goals                         Goal[]
-  savedFilterViews              SavedFilterView[]
-  pushSubscriptions             PushSubscription[]
-  taskActivities                TaskActivity[]
-  focusSessions                 FocusSession[]
-  taskCompletionLogs            TaskCompletionLog[]
-  achievements                  UserAchievement[]
-}
-
-model Task {
-  id                    String          @id @default(cuid())
-  title                 String
-  description           String?
-  status                TaskStatus      @default(PENDING)
-  priority              TaskPriority    @default(MEDIUM)
-  frequency             TaskFrequency   @default(NONE)
-  recurrenceWeekdays    Int[]           @default([])
-  dueDate               DateTime?       @db.Date
-  archived              Boolean         @default(false)
-  difficulty            TaskDifficulty?
-  targetValue           Float?
-  unit                  String?
-  note                  String?
-  mood                  Int?
-  reminderSentFor       DateTime?       @db.Date
-  completedAt           DateTime?
-  deletedAt             DateTime?       @db.Timestamp(3)
-  createdAt             DateTime        @default(now())
-  updatedAt             DateTime        @updatedAt
-  userId                String
-  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  projectId             String?
-  project               Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  goalId                String?
-  goal                  Goal?           @relation(fields: [goalId], references: [id], onDelete: SetNull)
-  recurrenceParentId    String?
-  recurrenceParent      Task?           @relation("TaskOccurrences", fields: [recurrenceParentId], references: [id], onDelete: SetNull)
-  recurrenceOccurrences Task[]          @relation("TaskOccurrences")
-  focusSessions         FocusSession[]
-  activityLogs          TaskActivity[]
-
-  @@index([userId, status])
-  @@index([userId, dueDate])
-  @@index([userId, archived, deletedAt])
-  @@index([dueDate, status, reminderSentFor])
-  @@index([recurrenceParentId])
-  @@index([projectId])
-  @@index([goalId])
-  @@index([deletedAt])
-  @@index([userId, deletedAt])
-}
-
-model Project {
-  id                  String         @id @default(cuid())
-  title               String
-  description         String?
-  kind                ProjectKind    @default(PROJECT)
-  startDate           DateTime?      @db.Date
-  endDate             DateTime?      @db.Date
-  targetCompletionPct Int            @default(100)
-  color               String         @default("blue")
-  icon                String         @default("folder")
-  archived            Boolean        @default(false)
-  completionXpAwarded Boolean        @default(false)
-  completionXp        Int            @default(0)
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
-  userId              String
-  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  goalId              String?
-  goal                Goal?          @relation(fields: [goalId], references: [id], onDelete: SetNull)
-  tasks               Task[]
-  focusSessions       FocusSession[]
-
-  @@index([userId, archived])
-  @@index([goalId])
-}
-
-model Goal {
-  id                 String     @id @default(cuid())
-  title              String
-  outcomeDescription String?
-  targetDate         DateTime?  @db.Date
-  status             GoalStatus @default(ACTIVE)
-  color              String     @default("violet")
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
-  userId             String
-  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  projects           Project[]
-  tasks              Task[]
-
-  @@index([userId, status])
-}
-
-model SavedFilterView {
-  id        String   @id @default(cuid())
-  name      String
-  filters   Json
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, createdAt])
-}
-
-model PushSubscription {
-  id                        String   @id @default(cuid())
-  endpoint                  String   @unique
-  p256dh                    String
-  auth                      String
-  taskRemindersEnabled      Boolean  @default(true)
-  focusNotificationsEnabled Boolean  @default(false)
-  createdAt                 DateTime @default(now())
-  updatedAt                 DateTime @updatedAt
-  userId                    String
-  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-}
-
-model TaskActivity {
-  id        String             @id @default(cuid())
-  action    TaskActivityAction
-  taskTitle String
-  taskId    String?
-  task      Task?              @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  createdAt DateTime           @default(now())
-  userId    String
-  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, createdAt])
-  @@index([userId, taskId, action, createdAt])
-  @@index([taskId])
 }
 
 enum FocusSessionStatus {
@@ -231,68 +295,4 @@ enum FocusNotificationStatus {
   SENT
   CANCELED
   FAILED
-}
-
-model FocusSession {
-  id                     String                  @id @default(cuid())
-  startedAt              DateTime                @default(now())
-  endedAt                DateTime?
-  plannedDurationMinutes Int
-  elapsedSeconds         Int                     @default(0)
-  activeSegmentStartedAt DateTime?
-  expectedCompletionAt   DateTime?
-  status                 FocusSessionStatus      @default(RUNNING)
-  notificationStatus     FocusNotificationStatus @default(NOT_SCHEDULED)
-  notificationSentAt     DateTime?
-  notificationClaimedAt  DateTime?
-  notificationAttempts   Int                     @default(0)
-  source                 FocusSessionSource      @default(TIMER)
-  manualDate             DateTime?               @db.Date
-  isCompleted            Boolean                 @default(false)
-  xpAwarded              Int                     @default(0)
-  createdAt              DateTime                @default(now())
-  userId                 String
-  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  taskId                 String?
-  task                   Task?                   @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  projectId              String?
-  project                Project?                @relation(fields: [projectId], references: [id], onDelete: SetNull)
-
-  @@index([userId, startedAt])
-  @@index([userId, status])
-  @@index([userId, manualDate])
-  @@index([userId, taskId])
-  @@index([userId, projectId])
-  @@index([notificationStatus, expectedCompletionAt])
-}
-
-model TaskCompletionLog {
-  id             String   @id @default(cuid())
-  taskId         String
-  taskTitle      String
-  completedAt    DateTime @default(now())
-  completionDate DateTime @db.Date
-  baseXp         Int
-  streakMultiplier Float  @default(1)
-  xpAwarded      Int
-  reversedAt     DateTime?
-  userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, completionDate])
-  @@index([userId, taskId, completedAt])
-  @@index([userId, taskId, reversedAt])
-  @@index([userId, reversedAt])
-}
-
-model UserAchievement {
-  id            String   @id @default(cuid())
-  achievementKey String
-  unlockedAt    DateTime @default(now())
-  rewardXp      Int      @default(0)
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, achievementKey])
-  @@index([userId, unlockedAt])
 }

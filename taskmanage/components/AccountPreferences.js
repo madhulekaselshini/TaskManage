@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { getStoredThemePreference, saveThemePreference, subscribeToThemePreference } from "@/lib/theme-preference";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 
 const commonZones = ["UTC", "Asia/Kolkata", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Paris", "Asia/Tokyo", "Australia/Sydney"];
 const durations = [5, 15, 25, 30, 45, 50, 60, 90, 120, 180, 240];
@@ -31,14 +32,23 @@ export default function AccountPreferences({ initialTimeZone }) {
   }, [timeZone]);
 
   useEffect(() => {
-    fetch("/api/user/profile", { cache: "no-store" })
+    const controller = new AbortController();
+    fetchWithRecovery("/api/user/profile", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then((response) => parseResponse(response, "Could not load preferences."))
       .then(({ profile: result }) => {
         setProfile(result);
         setTimeZone(result.timeZone || initialTimeZone || "UTC");
         setDuration(result.preferredFocusDurationMinutes || 25);
       })
-      .catch((cause) => setError(cause.message || "Could not load preferences."));
+      .catch((cause) => {
+        if (cause.name !== "AbortError") {
+          setError(cause.message || "Could not load preferences.");
+        }
+      });
+    return () => controller.abort();
   }, [initialTimeZone]);
 
   async function save(event) {

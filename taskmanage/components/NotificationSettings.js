@@ -6,6 +6,7 @@ import {
   getLocalFocusAlertPreference,
   setLocalFocusAlertPreference,
 } from "@/lib/focus-alert-client";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 import FocusNotificationsSetting from "./FocusNotificationsSetting";
 
 async function readResponse(response, fallback) {
@@ -70,7 +71,7 @@ export default function NotificationSettings({ timeZone }) {
           return;
         }
 
-        const response = await fetch(
+        const response = await fetchWithRecovery(
           `/api/push-subscriptions?endpoint=${encodeURIComponent(subscription.endpoint)}`,
           { cache: "no-store" },
         );

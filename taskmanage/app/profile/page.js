@@ -1,9 +1,7 @@
-import { auth } from "@/auth";
-import { redirect } from "next/navigation";
-import ProfileView from "@/components/ProfileView";
+import TaskDashboard from "@/components/TaskDashboard";
+import { loadDashboardProps } from "@/lib/dashboard-page";
 
 export default async function ProfilePage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login");
-  return <ProfileView />;
+  const props = await loadDashboardProps();
+  return <TaskDashboard {...props} initialView="profile" />;
 }

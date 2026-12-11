@@ -10,6 +10,7 @@ import {
 import { requestFocusNotificationPermission } from "@/lib/focus-alert-client";
 import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 import { getLocalDateKey } from "@/lib/weekly-work";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 import ConfirmDialog from "./ConfirmDialog";
 import ProjectIcon, { getProjectColorInfo } from "./ProjectIcon";
 
@@ -81,7 +82,7 @@ function getRemainingSeconds(session, now) {
 }
 
 async function requestJson(url, options = {}) {
-  const response = await fetch(url, { cache: "no-store", ...options });
+  const response = await fetchWithRecovery(url, { cache: "no-store", ...options });
   if (response.status === 204) {
     return null;
   }
@@ -832,16 +833,6 @@ export default function FocusTracker({
       ) : loadError && !tracker && !isRefreshing ? (
         <div className="rounded-2xl border border-red-200 bg-card p-6 text-center shadow-sm">
           <p role="alert" className="text-sm text-red-700">{loadError}</p>
-          <button
-            type="button"
-            onClick={() => {
-              setLoadError("");
-              setReloadKey((current) => current + 1);
-            }}
-            className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            Try again
-          </button>
         </div>
       ) : (
         <>

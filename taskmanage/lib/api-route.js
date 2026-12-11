@@ -5,7 +5,7 @@ export function withJsonErrorHandling(handler) {
     } catch (error) {
       console.error("API route failed.", error);
       return Response.json(
-        { error: "An unexpected server error occurred." },
+        { error: "We couldn't complete that request. Please wait a moment." },
         { status: 500 },
       );
     }

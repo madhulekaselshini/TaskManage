@@ -22,6 +22,7 @@ import ActivityTimeline from "./ActivityTimeline";
 import DeletedHistory from "./DeletedHistory";
 import ProjectsView from "./ProjectsView";
 import GoalsView from "./GoalsView";
+import ProfileView from "./ProfileView";
 import {
   notifyFocusSessionCompleted,
   requestFocusNotificationPermission,
@@ -36,6 +37,7 @@ import {
 } from "@/lib/task-organization";
 import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 import { getLocalDateKey } from "@/lib/weekly-work";
+import { fetchWithRecovery } from "@/lib/client-fetch";
 
 const viewTitles = {
   dashboard: "Dashboard",
@@ -51,6 +53,7 @@ const viewTitles = {
   COMPLETED: "Completed Tasks",
   archived: "Archived Tasks",
   deleted: "Deleted History",
+  profile: "Profile",
 };
 
 const viewPaths = {
@@ -59,6 +62,7 @@ const viewPaths = {
   projects: "/projects",
   goals: "/goals",
   timeline: "/timeline",
+  profile: "/profile",
 };
 
 async function readTaskResponse(response, fallbackError = "The task request failed.") {
@@ -128,6 +132,7 @@ function CurrentDateTime({ currentTime, timeZone }) {
 export default function TaskDashboard({
   userName,
   initialTimeZone,
+  initialTimeZoneInitialized,
   initialQuote,
   initialNow,
   initialView = "dashboard",
@@ -200,7 +205,7 @@ export default function TaskDashboard({
     initialTimeZone || DEFAULT_TIME_ZONE,
   );
   const [isTimeZoneReady, setIsTimeZoneReady] = useState(
-    Boolean(initialTimeZone),
+    Boolean(initialTimeZoneInitialized),
   );
   const [currentTime, setCurrentTime] = useState(() => new Date(initialNow));
   const today = getLocalDateKey(currentTime, timeZone) ?? "";
@@ -276,7 +281,7 @@ export default function TaskDashboard({
 
     async function loadDeletedTaskCount() {
       try {
-        const response = await fetch("/api/tasks/deleted", {
+        const response = await fetchWithRecovery("/api/tasks/deleted", {
           cache: "no-store",
         });
         const data = await readTaskResponse(
@@ -347,6 +352,11 @@ export default function TaskDashboard({
     let active = true;
 
     async function initializeTimeZone() {
+      if (initialTimeZoneInitialized) {
+        setIsTimeZoneReady(true);
+        return;
+      }
+
       const detectedTimeZone =
         Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIME_ZONE;
 
@@ -381,7 +391,7 @@ export default function TaskDashboard({
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialTimeZoneInitialized]);
 
   useEffect(() => {
     const intervalId = window.setInterval(
@@ -400,7 +410,7 @@ export default function TaskDashboard({
 
     async function loadActiveFocusSession() {
       try {
-        const response = await fetch("/api/focus", {
+        const response = await fetchWithRecovery("/api/focus", {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -482,7 +492,7 @@ export default function TaskDashboard({
                 activeFocusSession.startedAt,
                 timeZone,
               );
-              const latestResponse = await fetch(
+              const latestResponse = await fetchWithRecovery(
                 `/api/focus?date=${encodeURIComponent(sessionDate)}`,
                 { cache: "no-store" },
               );
@@ -609,7 +619,7 @@ export default function TaskDashboard({
       setLoadError("");
 
       try {
-        const response = await fetch("/api/tasks", {
+        const response = await fetchWithRecovery("/api/tasks", {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -644,7 +654,7 @@ export default function TaskDashboard({
       setProjectsLoading(true);
       setProjectsError("");
       try {
-        const response = await fetch("/api/projects", {
+        const response = await fetchWithRecovery("/api/projects", {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -674,7 +684,7 @@ export default function TaskDashboard({
       setGoalsLoading(true);
       setGoalsError("");
       try {
-        const response = await fetch("/api/goals", {
+        const response = await fetchWithRecovery("/api/goals", {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -702,7 +712,7 @@ export default function TaskDashboard({
 
     async function loadSavedViews() {
       try {
-        const response = await fetch("/api/saved-views", {
+        const response = await fetchWithRecovery("/api/saved-views", {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -1274,7 +1284,8 @@ export default function TaskDashboard({
     activeView !== "deleted" &&
     activeView !== "projects" &&
     activeView !== "goals" &&
-    activeView !== "timeline";
+    activeView !== "timeline" &&
+    activeView !== "profile";
 
   if (!isTimeZoneReady) {
     return (
@@ -1301,36 +1312,38 @@ export default function TaskDashboard({
         className="min-w-0 flex-1 px-4 pb-24 pt-4 sm:px-6 sm:pb-28 lg:p-8 md:pb-8"
       >
         <div className="mx-auto max-w-6xl">
-          <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            {activeView !== "dashboard" && (
-              <div>
-                <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
-                  {viewTitles[activeView]}
-                </h1>
-                <p className="mt-2 text-slate-600">
-                  Keep your work organized and moving forward.
-                </p>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => openNewTaskWithDefaults(null)}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-              >
-                <span aria-hidden="true" className="text-lg leading-none">
-                  +
-                </span>
-                New Task
-              </button>
-              {activeView === "all" && (
-                <CurrentDateTime
-                  currentTime={currentTime}
-                  timeZone={timeZone}
-                />
+          {activeView !== "profile" && (
+            <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              {activeView !== "dashboard" && (
+                <div>
+                  <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+                    {viewTitles[activeView]}
+                  </h1>
+                  <p className="mt-2 text-slate-600">
+                    Keep your work organized and moving forward.
+                  </p>
+                </div>
               )}
-            </div>
-          </header>
+              <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => openNewTaskWithDefaults(null)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                  <span aria-hidden="true" className="text-lg leading-none">
+                    +
+                  </span>
+                  New Task
+                </button>
+                {activeView === "all" && (
+                  <CurrentDateTime
+                    currentTime={currentTime}
+                    timeZone={timeZone}
+                  />
+                )}
+              </div>
+            </header>
+          )}
 
           {activeView === "deleted" ? (
             <DeletedHistory
@@ -1342,7 +1355,6 @@ export default function TaskDashboard({
               tasks={tasks}
               isLoading={isLoading}
               loadError={loadError}
-              onRetry={() => setReloadVersion((version) => version + 1)}
               timeZone={timeZone}
               busyTaskIds={busyTaskIds}
               onToggleComplete={toggleTaskCompletion}
@@ -1377,7 +1389,6 @@ export default function TaskDashboard({
               goals={goals}
               isLoading={projectsLoading}
               loadError={projectsError}
-              onRetry={() => setProjectsRefreshKey((k) => k + 1)}
               onProjectsChanged={async () => {
                 refreshProjectsAndGoals();
               }}
@@ -1401,7 +1412,6 @@ export default function TaskDashboard({
               tasks={tasks}
               isLoading={goalsLoading}
               loadError={goalsError}
-              onRetry={() => setGoalsRefreshKey((k) => k + 1)}
               onGoalsChanged={async () => {
                 refreshProjectsAndGoals();
                 setReloadVersion((v) => v + 1);
@@ -1413,6 +1423,8 @@ export default function TaskDashboard({
               timeZone={timeZone}
               refreshKey={`${activityRefreshKey}:${focusRefreshKey}`}
             />
+          ) : activeView === "profile" ? (
+            <ProfileView />
           ) : activeView === "dashboard" ? (
             <>
               <TodayCockpit
@@ -1747,7 +1759,6 @@ export default function TaskDashboard({
                 onClearFilters={clearFilters}
                 isLoading={isLoading}
                 loadError={loadError}
-                onRetry={() => setReloadVersion((version) => version + 1)}
                 busyTaskIds={busyTaskIds}
                 onSave={updateTask}
                 onDelete={requestTaskDelete}

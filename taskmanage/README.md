@@ -7,8 +7,8 @@ TaskManage is a personal task management application built with Next.js, React, 
 Prerequisites: Node.js and a Supabase project.
 
 1. Create a Supabase project and keep its database password private.
-2. In the Supabase Dashboard, open **Connect**, select **Session pooler**, and copy its connection URI. Use the URI from the dashboard rather than composing one manually. The session pooler works for local development and Prisma migrations; do not use the transaction pooler for this setup.
-3. From this directory, copy `.env.example` to `.env` and replace `DATABASE_URL` with the complete Session pooler URI. Percent-encode reserved characters in the password if needed. Never commit `.env` or expose this URL to browser code.
+2. In the Supabase Dashboard, open **Connect** and copy both pooler URIs. Use the Transaction pooler (port `6543`) for app requests and the Session pooler (port `5432`) for Prisma migrations. Use the exact URIs supplied by Supabase.
+3. From this directory, copy `.env.example` to `.env` and set `DATABASE_URL` to the Transaction pooler URI with `?pgbouncer=true`, and `DIRECT_URL` to the Session pooler URI. Percent-encode reserved characters in the password if needed. Never commit `.env` or expose either URL to browser code.
 4. Generate a private Auth.js secret and add it as `AUTH_SECRET` in `.env`:
 
    ```powershell
@@ -31,7 +31,7 @@ Prerequisites: Node.js and a Supabase project.
    npm run dev
    ```
 
-`db:migrate` requires the Supabase project to be available. It applies the checked-in migrations to the project's `public` schema. `db:generate` writes the JavaScript Prisma Client into `node_modules/@prisma/client` for use by Next.js and standalone Node scripts.
+`db:migrate` requires the Supabase project to be available. It applies the checked-in migrations to the project's `public` schema using `DIRECT_URL` when set (or `DATABASE_URL` as a local fallback). `db:generate` writes the JavaScript Prisma Client into `node_modules/@prisma/client` for use by Next.js and standalone Node scripts.
 Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately creating a new migration during development.
 
 ## Next.js scripts
@@ -173,7 +173,7 @@ To enable reminders in production:
    npm run db:migrate
    ```
 
-   Run this from the `taskmanage` directory with `DATABASE_URL` set to the production Supabase Session Pooler URI. Keep the URI and all notification secrets private.
+   Run this from the `taskmanage` directory with `DIRECT_URL` set to the production Supabase Session Pooler URI. The deployed app should use the Supabase Transaction Pooler URI as `DATABASE_URL`. Keep both URIs and all notification secrets private.
 4. Deploy the application to Vercel. The checked-in `vercel.json` provides a daily fallback check for task reminders; GitHub Actions performs the five-minute checks needed for user-local reminder times.
 5. In the GitHub repository settings, add Actions secrets:
    - `FOCUS_NOTIFICATION_CRON_URL` — the deployed URL ending in `/api/cron/focus-notifications`
@@ -222,7 +222,7 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 TaskManage is deployed to Vercel from the `madhulekaselshini/TaskManage` GitHub repository.
 
 - Set the Vercel project **Root Directory** to `taskmanage`.
-- Add `DATABASE_URL` (Supabase Session Pooler URI) and `AUTH_SECRET` as Production environment variables. Never commit or share their values.
+- Add `DATABASE_URL` (Supabase Transaction Pooler URI with `pgbouncer=true`), `DIRECT_URL` (Session Pooler URI for migrations), and `AUTH_SECRET` as Production environment variables. Never commit or share their values.
 - Use `npm run build` as the build command; it generates Prisma Client before building Next.js.
 - After changing an environment variable, redeploy so the deployment uses the updated value.
 - After deployment, verify registration, login, and task persistence.
