@@ -1,4 +1,5 @@
 import localFont from "next/font/local";
+import Script from "next/script";
 import "./globals.css";
 import AppHeader from "@/components/AppHeader";
 import { auth } from "@/auth";
@@ -41,12 +42,15 @@ export default async function RootLayout({ children }) {
       suppressHydrationWarning
     >
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              'try { const t = localStorage.getItem("taskmanage-theme") || "system"; const d = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.classList.toggle("dark-theme", d); } catch {}',
-          }}
-        />
+        <Script id="theme-init" strategy="beforeInteractive">
+          {`try {
+            const theme = localStorage.getItem("taskmanage-theme") || "system";
+            const isDark =
+              theme === "dark" ||
+              (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+            document.documentElement.classList.toggle("dark-theme", isDark);
+          } catch {}`}
+        </Script>
       </head>
       <body className="min-h-full flex flex-col bg-app text-primary">
         <a

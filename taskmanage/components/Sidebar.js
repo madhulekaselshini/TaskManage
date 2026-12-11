@@ -14,7 +14,6 @@ const coreItems = [
 
 const secondaryItems = [
   { id: "calendar", label: "Calendar", icon: "calendar" },
-  { id: "timeline", label: "Timeline", icon: "activity" },
   { id: "dueToday", label: "Due Today", icon: "calendar", countKey: "dueToday" },
   { id: "PENDING", label: "Pending", icon: "pending", countKey: "pending" },
   {
