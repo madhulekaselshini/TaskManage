@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
 const coreItems = [
@@ -35,6 +34,8 @@ const mobileBarItems = [
   { id: "timeline", label: "Timeline", icon: "calendar" },
 ];
 
+const profileItem = { id: "profile", label: "Profile", icon: "profile" };
+
 function NavIcon({ name }) {
   const shared = {
     "aria-hidden": true,
@@ -65,24 +66,6 @@ function NavIcon({ name }) {
   };
 
   return <svg {...shared}>{paths[name]}</svg>;
-}
-
-function ProfileLink({ onClick, active = false }) {
-  return (
-    <Link
-      href="/profile"
-      onClick={onClick}
-      aria-current={active ? "page" : undefined}
-      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${
-        active
-          ? "bg-accent-blue-soft font-semibold text-accent-blue"
-          : "text-secondary hover:bg-surface hover:text-primary"
-      }`}
-    >
-      <NavIcon name="profile" />
-      <span>Profile</span>
-    </Link>
-  );
 }
 
 function CountBadge({ count }) {
@@ -138,6 +121,7 @@ export default function Sidebar({
   const drawerItems = [
     { id: "goals", label: "Goals", icon: "goals", countKey: "goals" },
     ...secondaryItems,
+    profileItem,
   ];
 
   return (
@@ -148,7 +132,7 @@ export default function Sidebar({
             Workspace
           </p>
           <ul className="space-y-1">
-            {[...coreItems, ...secondaryItems].map((item) => (
+            {[...coreItems, ...secondaryItems, profileItem].map((item) => (
               <li key={item.id}>
                 <NavigationButton
                   item={item}
@@ -158,9 +142,6 @@ export default function Sidebar({
                 />
               </li>
             ))}
-            <li>
-              <ProfileLink active={activeView === "profile"} />
-            </li>
           </ul>
         </nav>
       </aside>
@@ -223,12 +204,6 @@ export default function Sidebar({
                   />
                 </li>
               ))}
-              <li>
-                <ProfileLink
-                  active={activeView === "profile"}
-                  onClick={() => setIsDrawerOpen(false)}
-                />
-              </li>
             </ul>
           </section>
         </div>

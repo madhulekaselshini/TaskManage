@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import ConfirmDialog from "./ConfirmDialog";
 import TaskList from "./TaskList";
@@ -63,6 +64,14 @@ const viewPaths = {
   goals: "/goals",
   timeline: "/timeline",
   profile: "/profile",
+  calendar: "/?view=calendar",
+  focus: "/?view=focus",
+  dueToday: "/?view=dueToday",
+  PENDING: "/?view=PENDING",
+  IN_PROGRESS: "/?view=IN_PROGRESS",
+  COMPLETED: "/?view=COMPLETED",
+  archived: "/?view=archived",
+  deleted: "/?view=deleted",
 };
 
 async function readTaskResponse(response, fallbackError = "The task request failed.") {
@@ -137,6 +146,7 @@ export default function TaskDashboard({
   initialNow,
   initialView = "dashboard",
 }) {
+  const router = useRouter();
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [goals, setGoals] = useState([]);
@@ -237,11 +247,12 @@ export default function TaskDashboard({
     setActiveView(view);
     if (typeof window !== "undefined") {
       const targetPath = viewPaths[view] ?? "/";
-      if (window.location.pathname !== targetPath) {
-        window.history.replaceState(null, "", targetPath);
+      const currentPath = `${window.location.pathname}${window.location.search}`;
+      if (currentPath !== targetPath) {
+        router.replace(targetPath, { scroll: false });
       }
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (!isCreateTaskOpen) return undefined;

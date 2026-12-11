@@ -3,5 +3,5 @@ import { loadDashboardProps } from "@/lib/dashboard-page";
 
 export default async function ProjectsPage() {
   const props = await loadDashboardProps();
-  return <TaskDashboard {...props} initialView="projects" />;
+  return <TaskDashboard key="projects" {...props} initialView="projects" />;
 }

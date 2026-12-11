@@ -3,5 +3,5 @@ import { loadDashboardProps } from "@/lib/dashboard-page";
 
 export default async function TimelinePage() {
   const props = await loadDashboardProps();
-  return <TaskDashboard {...props} initialView="timeline" />;
+  return <TaskDashboard key="timeline" {...props} initialView="timeline" />;
 }

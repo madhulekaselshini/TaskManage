@@ -20,6 +20,40 @@ test("completes a Today task and undoes the completion", async ({ page }) => {
   ).not.toBeChecked();
 });
 
+test("repeatedly navigates between Profile and workspace routes", async ({
+  page,
+}) => {
+  await createWorkspace(page, { firstTaskTitle: "Profile navigation task" });
+
+  for (let cycle = 0; cycle < 2; cycle += 1) {
+    await page.getByRole("button", { name: "Profile", exact: true }).click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(
+      page.getByRole("heading", { name: "Profile", exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(
+      page.getByRole("heading", { name: "My Tasks", exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Timeline", exact: true }).click();
+    await expect(page).toHaveURL(/\/timeline$/);
+    await expect(
+      page.getByRole("heading", { name: "Activity timeline", exact: true }),
+    ).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: "Profile", exact: true }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole("heading", { name: "Profile", exact: true }))
+    .toBeVisible();
+});
+
 test("keeps task logs until permanent deletion and then removes them", async ({
   page,
 }) => {
