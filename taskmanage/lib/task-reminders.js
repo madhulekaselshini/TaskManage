@@ -31,7 +31,7 @@ export function shouldSendImmediateReminder(
 
 export function buildReminderNotification({ title, dueDate }) {
   const formattedDate = new Date(`${dueDate}T00:00:00.000Z`).toLocaleDateString(
-    undefined,
+    "en-GB",
     {
       timeZone: "UTC",
       year: "numeric",
