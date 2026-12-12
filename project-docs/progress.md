@@ -23,12 +23,15 @@ implemented and verified.
   Project                      TaskManage
   Overall project status       Partially complete
   Current phase                Phase 6 -- Quality and release hardening
-  Last updated                 2026-12-02
+  Last updated                 2026-12-10
   Updated by                   Copilot
   Latest verified commit       4fd30a8 (application code; documentation updates are uncommitted)
   Application startup status   Local app and production deployment verified
-  Lint status                  Passing (`npm run lint`)
-  Production build status      Passing (`npm run build`, including Prisma Client generation)
+  Lint status                  Passing (`npm run lint`, 2026-12-10)
+  Unit tests                   Passing (`npm test`: 64 tests, 2026-12-10)
+  Prisma schema                Passing (`npm run db:validate`, 2026-12-10)
+  Production build status      Passing (`npm run build`, 2026-12-10)
+  Playwright integration       Implemented; execution pending a dedicated disposable Postgres database
 
 **Overall status options:** Not assessed / Not started / In progress /
 Partially complete / Blocked / Complete
@@ -41,12 +44,12 @@ Update this table whenever a phase status changes.
   |---|---|---|---|---|
   | 0 | Repository audit and project baseline | Complete | 2026-11-30 | Baseline and stack verified. |
   | 1 | Frontend task management experience | Complete | 2026-11-30 | Core task UI and interactions completed. |
-  | 2 | PostgreSQL and Prisma setup | Complete | 2026-12-02 | Supabase Session Pooler connected; live database operations verified. |
+  | 2 | PostgreSQL and Prisma setup | Complete | 2026-12-02 | Prisma schema and migrations verified; serverless runtime now uses a separate Transaction Pooler URL from the migration Session Pooler URL. Vercel environment update remains pending. |
   | 3 | Backend task operations | Complete | 2026-12-02 | Authenticated task API, validation, and ownership checks implemented. |
   | 4 | Authentication and protected access | Partially complete | 2026-12-02 | Credentials auth works; remaining account/negative-path test items are listed below. |
   | 5 | Connect frontend to persistent user data | Complete | 2026-12-02 | Database-backed task workflows and persistence verified. |
-  | 6 | Quality, security, accessibility, and responsive refinement | In progress | --- | Core checks passed; tablet, contrast, and broader automated tests remain. |
-  | 7 | Deployment and release | Partially complete | 2026-12-02 | Production deployment is live; follow-up release-hardening items remain. |
+  | 6 | Quality, security, accessibility, and responsive refinement | In progress | --- | Lint, 64 unit tests, Prisma validation, and build pass. API/Auth and browser integration suites are implemented but not run against Postgres; accessibility follow-ups remain. |
+  | 7 | Deployment and release | Partially complete | 2026-12-02 | Production deployment is live; CI workflow is added but its first run and database-backed E2E suite remain unverified. |
 
 **Phase status definitions**
 
@@ -443,6 +446,12 @@ requirements.
 -   [x] Main user journeys manually tested.
 -   [x] Lint command run.
 -   [x] Production build run.
+-   [x] Unit test suite run (64 passed on 2026-12-10).
+-   [x] Prisma schema validated (2026-12-10).
+-   [ ] API/Auth integration suite run against a dedicated test database (implemented; not tested).
+-   [ ] Playwright browser suite run against a dedicated test database (implemented; not tested).
+-   [ ] Apply and exercise the TaskActivity foreign-key migration against disposable PostgreSQL (not tested).
+-   [ ] GitHub Actions CI workflow run (implemented; not tested).
 -   [x] Remaining limitations documented.
 
 ### Phase 6 evidence and notes
@@ -450,8 +459,13 @@ requirements.
 -   Devices/viewports tested: Desktop browser checks and user-confirmed mobile layout. Tablet layout remains unverified.
 -   Accessibility checks: User confirmed mobile layout, keyboard navigation, and visible focus behavior work.
 -   Security checks: Task ownership and authenticated API access were verified; production/local secrets are not committed. Supabase database credentials were rotated after exposure.
--   Commands/results: `npm test` (3 passed), `npm run lint`, and `npm run build` passed. Browser checks covered empty/loading/error states, retry behavior, due-date display, and task workflows. Next.js emitted a non-fatal warning about a parent `package-lock.json`.
--   Remaining issues: Tablet layout, color contrast, status/priority communication, and broader automated accessibility/authentication checks remain unverified. Temporary QA accounts and tasks were removed.
+-   Historical baseline: `npm test` (3 passed), `npm run lint`, and `npm run build` passed. Earlier browser checks covered empty/loading/error states, retry behavior, due-date display, and task workflows.
+-   Latest verification (2026-12-10): `npm run lint` passed; `npm test` passed (64 tests); `npm run db:validate` passed; `npm run build` passed. `npm run test:e2e -- --list` discovered 12 tests, but did not execute them.
+-   Reliability pass (2026-12-11): application GET requests now have bounded recovery, server errors are logged and presented with non-technical messages, and initialized time zones no longer trigger a redundant POST at startup. `npm run lint`, `npm test` (68 tests), and `npm run db:validate` passed. A production build and database-backed E2E tests remain unverified for this pass.
+-   Task activity now has a nullable Task foreign key with `ON DELETE CASCADE`; the migration backfills legacy activity when task/user/title/time identify a task and removes only legacy orphan IDs before adding the constraint. Recent Activity queries include linked active/recoverable tasks and keep unlinked progression events.
+-   Integration coverage now includes soft-delete visibility and activity cascade assertions after permanent deletion, plus API auth/method checks, recurrence, Focus, insights, push preferences, ownership, workspace APIs, and account actions. Playwright specs remain unrun against PostgreSQL.
+-   The GitHub Actions workflow provisions temporary PostgreSQL, deploys migrations, and runs lint, unit tests, schema validation, build, and Playwright. The workflow itself has not run yet.
+-   Remaining issues: No `E2E_DATABASE_URL` is configured in this environment, so database-backed API/Auth and browser tests remain untested. Tablet/accessibility findings and production monitoring/rollback items also remain open.
 
 **Phase 6 acceptance:** Partially met. Core journeys and several
 responsive/security checks are verified; the remaining checks above are
@@ -493,7 +507,7 @@ non-blocking but still open.
 -   Repository setup: Production code is on `origin/main`; `.env` is excluded from Git.
 -   Environment setup: Production `DATABASE_URL` and `AUTH_SECRET` are configured in Vercel. No values are recorded here.
 -   Production URL: `https://task-manage-q28r-git-main-madhulekaselshini.vercel.app/`
--   Database provider: Supabase PostgreSQL via Session Pooler.
+-   Database provider: Supabase PostgreSQL. App runtime should use the Transaction Pooler; Prisma migrations should use the Session Pooler. Vercel environment update and production verification are pending.
 -   Deployment date: 2026-12-02.
 -   Tests performed: User confirmed the deployed application and main task workflows work. Local `npm test`, `npm run lint`, and `npm run build` passed.
 -   Known issues: No deployment blocker remains. Production logout/search/filter/isolation checks, monitoring, alerting, and rollback notes remain follow-up items.
@@ -517,9 +531,14 @@ functionality.
   | Status, priority, and due dates | Complete | Changes persist; overdue dates are displayed. |
   | Search and filters | Complete | Title/description search and status/priority filters work on the user's tasks. |
   | Dashboard statistics | Complete | Counts are derived from the signed-in user's tasks. |
-  | PostgreSQL connection | Complete | Supabase PostgreSQL Session Pooler is used in production. |
+  | PostgreSQL connection | Partially complete | Runtime connection pooling is configured for Supabase Transaction Pooler; Vercel still needs `DATABASE_URL` (transaction) and `DIRECT_URL` (session) set and redeployed. |
   | Prisma schema and migrations | Complete | Schema is deployed and live database operations work. |
   | Backend task operations | Complete | Authenticated API routes validate input and enforce ownership. |
+  | Activity timeline and completion analytics | Complete | Timeline, completion heatmap, four-week chart, and timezone-aware weekly insights are implemented; unit tests pass. |
+  | Data export, backup, and restore | Complete | CSV/Excel export and validated JSON backup/merge restore are implemented; unit tests pass. |
+  | Optional AI Coach | Complete | Opt-in server-side Coach proposals require explicit user confirmation before applying. |
+  | API/Auth integration suite | In progress | Playwright specs cover API routes, task activity retention/cascade, and authentication/isolation; database-backed execution is pending. |
+  | Browser E2E suite and CI | In progress | Twelve Playwright tests and a temporary-Postgres GitHub Actions workflow are added; neither has run in this environment. |
   | Registration and login | Complete | Auth.js credentials flow is live and user-confirmed. |
   | Logout and protected access | Complete | Logout and authenticated access are implemented; remaining test gaps are listed in Phase 4. |
   | User-specific task access | Complete | Cross-user API isolation was verified in integration checks. |
@@ -542,6 +561,7 @@ Do not delete previous entries; append new ones.
   | 2026-11-30 | Phase 1 | Completed frontend task management | Browser checks, lint, production build | Complete | Copilot |
   | 2026-11-30 | Phase 2 | Prisma/PostgreSQL foundation | Schema validation, client generation, offline migration, lint/build/audit | In progress at that time | Copilot |
   | 2026-12-02 | Phases 2-7 | Connected Supabase, deployed to Vercel, resolved production database credentials, and verified the live app with the user | `npm test` (3 passed), `npm run lint`, `npm run build`; live app and task workflows user-confirmed | Core release complete; Phase 6/7 follow-up checks remain | Copilot |
+  | 2026-12-10 | Phases 4-7 | Added productivity features, API/Auth integration specs, Playwright workflows, and temporary-Postgres CI; fixed lint findings | `npm run lint`, `npm test` (64 passed), `npm run db:validate`, and `npm run build` passed; Playwright listed 12 tests but database-backed suite and CI remain unrun | Feature/unit/build checks passed; integration verification pending dedicated test database | Copilot |
 
 For command-line checks, record the exact command and whether it passed.
 
@@ -565,6 +585,7 @@ Track unresolved work here.
   |---|---|---|---|---|---|---|
   | ISSUE-001 | Phase 6 | Tablet layout, contrast, and broader accessibility checks remain unverified. | Low | Copilot | Open | Non-blocking; desktop/mobile checks and core user flows are complete. |
   | ISSUE-002 | Phase 7 | Production monitoring, alerting, and rollback notes remain to be set up/documented. | Low | Copilot | Open | Non-blocking; the live app is deployed and working. |
+  | ISSUE-003 | Phase 6 | API/Auth and browser integration suites have not been executed against PostgreSQL. | Medium | Copilot | Open | `E2E_DATABASE_URL` is not configured locally; use a dedicated disposable database or the CI Postgres service, never production. |
 
 Priority values: Low / Medium / High / Critical\
 Issue status values: Open / In progress / Blocked / Resolved
@@ -638,20 +659,12 @@ Before starting work, the next agent must:
 
 Update this section at the end of each agent session.
 
-**Last completed phases:** Phases 0-3 and 5.\
-**Current work:** Phase 6 quality/accessibility follow-up and Phase 7
-release hardening.\
-**Next recommended action:** Complete the unchecked Phase 6/7 checks
-only if requested; the live app is already deployed and working.\
-**Most recent work completed:** Supabase-backed TaskManage deployed on
-Vercel; user confirmed the live app works. Production database
-credentials were rotated after exposure and updated without recording
-their values.\
-**Latest application commit:** `4fd30a8` on `main`; this document update
-is uncommitted.\
-**Outstanding blockers:** None blocking normal use. Tablet/accessibility
-checks, production logout/search/isolation checks, monitoring, and
-rollback notes remain.\
+**Last completed phases:** Phases 0-3 and 5; Phase 6 remains in progress.\
+**Current work:** Phase 6 verification and Phase 7 release hardening.\
+**Next recommended action:** Run the Playwright API/Auth and browser suites against a dedicated disposable PostgreSQL database, then verify the CI workflow.\
+**Most recent work completed:** Added activity/completion analytics, export/backup/restore, optional Coach, API/Auth integration specs, Playwright UI workflows, CI, and cascading cleanup of task-linked activity on permanent deletion. Lint, 64 unit tests, Prisma validation, and production build pass.\
+**Latest application commit:** No new commit was created during this work.\
+**Outstanding blockers:** Database-backed integration tests and CI remain unverified; tablet/accessibility checks, production monitoring, and rollback notes also remain open.\
 **Next agent instruction:** Treat this file as the current status
 record. Do not treat the Nov 30 audit snapshot as current; verify any
 remaining item before marking it complete.

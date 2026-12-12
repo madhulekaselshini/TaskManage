@@ -32,5 +32,5 @@ test("Excel export contains separate sheets and stores formula-like text safely"
   assert.match(workbookXml, /name="Focus Sessions"/);
   assert.match(tasksXml, /<t xml:space="preserve">ID<\/t>/);
   assert.match(tasksXml, /&apos;=1\+1/);
-  assert.match(tasksXml, /<autoFilter ref="A1:V2"\/>/);
+  assert.match(tasksXml, /<autoFilter ref="A1:W2"\/>/);
 });

@@ -3,7 +3,8 @@
 **Document type:** Product and technical blueprint\
 **Version:** 1.0\
 **Project:** TaskManage\
-**Status:** Initial development
+**Status:** Implemented product baseline; see the current implementation snapshot in Section 11.
+**Last synchronized:** 2026-12-10
 
 ------------------------------------------------------------------------
 
@@ -13,7 +14,7 @@ TaskManage is a full-stack task management web application that helps
 individual users create, organize, prioritize, and track their tasks
 from one dashboard.
 
-Users will be able to register and log in, manage their own tasks, set
+Users can register and log in, manage their own tasks, set
 due dates and priorities, update task statuses, and monitor their
 progress.
 
@@ -40,7 +41,8 @@ assignment to other users. - Comments and file attachments. - Real-time
 collaboration. - Push notifications and automated reminders. - Advanced
 role and permission management.
 
-These may be considered for future versions.
+Those exclusions applied to the initial release. The current implemented
+feature set is summarized in Section 11.
 
 ------------------------------------------------------------------------
 
@@ -264,6 +266,14 @@ This is the planned structure. It can be adjusted as the implementation
 grows. Next.js route groups such as `(auth)` and `(app)` organize pages
 without adding those group names to the URL.
 
+### 4.4 Implemented page routes
+
+The current App Router pages are `/`, `/register`, `/login`,
+`/onboarding`, `/tasks`, `/tasks/[id]`, `/projects`, `/goals`,
+`/profile`, `/settings`, `/timeline`, `/roadmap`, and `/coach`.
+Calendar, Focus, deleted-task history, and task filters are workspace
+views in the authenticated dashboard.
+
 ------------------------------------------------------------------------
 
 ## 5. Core Features and Functional Requirements
@@ -397,9 +407,11 @@ The counts must be based on database records, not fixed sample values.
 
 ## 6. Data Model Schema
 
-The initial database will contain two main models: `User` and `Task`.
-
-A user can own many tasks. Each task belongs to exactly one user.
+The original design began with `User` and `Task`. The implemented schema
+has since expanded to support workspace organization, recurring tasks,
+activity, progression, Focus sessions, preferences, and notification
+subscriptions. Section 6.7 records the current model inventory; the
+Prisma schema remains authoritative.
 
 ### 6.1 Relationship
 
@@ -424,6 +436,10 @@ Relationship: **One-to-Many**
 
 ### 6.2 User model
 
+This is the initial field sketch. The current model also includes
+timezone/onboarding and Coach preferences, Focus defaults, and progression
+fields as listed in Section 6.7.
+
   -----------------------------------------------------------------------
   Field             Type              Rules             Purpose
   ----------------- ----------------- ----------------- -----------------
@@ -447,6 +463,10 @@ Relationship: **One-to-Many**
   -----------------------------------------------------------------------
 
 ### 6.3 Task model
+
+This is the initial field sketch. The current task model additionally
+supports recurrence, soft deletion, archiving, quantitative targets,
+completion notes/mood, and optional project/goal links (Section 6.7).
 
   Field           Type       Rules                   Purpose
   --------------- ---------- ----------------------- ------------------------
@@ -484,9 +504,9 @@ enum TaskPriority {
 
 ### 6.5 Initial Prisma schema
 
-The following is the planned starting schema. Auth.js adapter
-requirements may add or adjust authentication-related models and fields
-when authentication is implemented.
+The following is the historical starting schema, not the current
+database definition. Auth.js uses credentials and JWT sessions; see
+Section 6.7 and `taskmanage/prisma/schema.prisma` for the current model.
 
 ``` prisma
 enum TaskStatus {
@@ -541,6 +561,29 @@ model Task {
     deleting a task.
 -   The database is the permanent source of task data. React state is
     used for interface updates, not as permanent storage.
+
+### 6.7 Current implemented schema
+
+The current schema is defined by `taskmanage/prisma/schema.prisma` and
+its checked-in migrations.
+
+| Model | Implemented purpose and key data |
+|---|---|
+| `User` | Credentials identity, name/email, timezone initialization, onboarding state, optional AI Coach consent, avatar color, default Focus duration, XP/level/rank/streaks. |
+| `Task` | Owned task details, status/priority, recurrence frequency/weekdays/parent, due/reminder dates, archive/soft-delete state, completion metadata, optional project/goal links, quantitative target and note/mood fields. |
+| `Project` | Owned project or challenge, dates, weighted completion target, color/icon, optional goal, completion reward state. |
+| `Goal` | Owned outcome, target date, active/paused/achieved status, color, linked projects/tasks. |
+| `SavedFilterView` | Per-user named task filters stored as JSON. |
+| `PushSubscription` | Per-user browser endpoint/keys and separate task-reminder and Focus-notification preferences. |
+| `TaskActivity` | Per-user task activity history, including deletion/restoration, completion, recurrence, archive, and level events. Task-linked records cascade when the task is permanently deleted; unlinked progression events are preserved. |
+| `FocusSession` | Timer/manual session state, elapsed/planned time, completion, notification delivery state, and optional task/project links. |
+| `TaskCompletionLog` | Completion date/time, task snapshot, XP/multiplier, and reversal timestamp. |
+| `UserAchievement` | Per-user achievement unlock and reward history. |
+
+Implemented enums include task status/priority/frequency/difficulty,
+project kind, goal status, task activity action, and Focus session
+status/source/notification status. User-owned records are scoped by
+`userId`; deletion behavior is defined by their Prisma relations.
 
 ------------------------------------------------------------------------
 
@@ -714,4 +757,42 @@ The initial version of TaskManage can be considered complete when:
 
 ------------------------------------------------------------------------
 
-**End of TaskManage Blueprint -- Version 1.0**
+## 11. Current implementation and verification baseline
+
+The initial task-management scope has expanded into a personal
+productivity workspace:
+
+- Dashboard/Today cockpit, CRUD, search/filter/sort, calendar, recurring
+  tasks, deleted-task restore, and bulk actions.
+- Goals/projects, onboarding/profile preferences, progression, streaks,
+  achievements, and activity timeline.
+- Task detail completion analytics with a 30-day heatmap and four-week
+  totals; weekly completion trends and Focus hours use the user's saved
+  timezone.
+- Focus timer/manual sessions and optional task-reminder/Focus browser
+  notifications.
+- CSV/Excel export and validated JSON workspace backup/merge restore.
+- Optional OpenAI Coach with explicit consent and confirm-before-apply
+  proposal previews.
+
+Authenticated API families live under `/api`: Auth.js credentials,
+tasks and task analytics/deletion, activity, Focus and weekly insights,
+projects/goals, progression, saved views, onboarding/profile/account,
+push subscriptions, exports/backups, Coach, and both scheduled
+notification handlers. Route handlers enforce authentication and
+user-scoped data access; scheduled handlers use `CRON_SECRET`.
+
+Automated checks use Node's test runner for unit tests and Playwright for
+database-backed API/auth/browser integration tests. Run
+`npm run lint`, `npm test`, and `npm run db:validate` in `taskmanage`.
+Playwright requires a dedicated disposable Postgres database in
+`E2E_DATABASE_URL`; never point it at production. Apply migrations and
+build before `npm run test:e2e`. The pull-request workflow in
+`.github/workflows/ci.yml` provisions a temporary Postgres service and
+runs migrations, lint, unit tests, schema validation, production build,
+and Chromium E2E tests.
+
+The current phase checklist and exact verification results are tracked
+in `project-docs/progress.md`; generated test reports are not committed.
+
+**End of TaskManage Blueprint -- Version 1.1**

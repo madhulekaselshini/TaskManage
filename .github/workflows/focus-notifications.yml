@@ -28,3 +28,21 @@ jobs:
           curl --fail-with-body --silent --show-error --max-time 50 \
             -H "Authorization: Bearer $CRON_SECRET" \
             "$FOCUS_NOTIFICATION_CRON_URL"
+
+  task-reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check task reminders in each user's time zone
+        env:
+          FOCUS_NOTIFICATION_CRON_URL: ${{ secrets.FOCUS_NOTIFICATION_CRON_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [[ -z "$FOCUS_NOTIFICATION_CRON_URL" || -z "$CRON_SECRET" ]]; then
+            echo "Configure FOCUS_NOTIFICATION_CRON_URL and CRON_SECRET repository secrets."
+            exit 1
+          fi
+          TASK_REMINDER_CRON_URL="${FOCUS_NOTIFICATION_CRON_URL%/api/cron/focus-notifications}/api/cron/task-reminders"
+          curl --fail-with-body --silent --show-error --max-time 50 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$TASK_REMINDER_CRON_URL"

@@ -14,6 +14,7 @@ export const exportDatasets = {
       ["recurrenceParentId", "Recurrence parent ID"],
       ["dueDate", "Due date"],
       ["reminderSentFor", "Reminder sent for"],
+      ["emailReminderSentFor", "Email reminder sent for"],
       ["completedAt", "Completed at"],
       ["difficulty", "Difficulty"],
       ["targetValue", "Target value"],

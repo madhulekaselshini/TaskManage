@@ -34,6 +34,33 @@ Prerequisites: Node.js and a Supabase project.
 `db:migrate` requires the Supabase project to be available. It applies the checked-in migrations to the project's `public` schema using `DIRECT_URL` when set (or `DATABASE_URL` as a local fallback). `db:generate` writes the JavaScript Prisma Client into `node_modules/@prisma/client` for use by Next.js and standalone Node scripts.
 Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately creating a new migration during development.
 
+## Task email reminders
+
+The existing CRON_SECRET-protected `/api/cron/task-reminders` endpoint sends an email one local calendar day before an active, incomplete task is due. It uses the owner's saved time zone and registered email address. Email and push reminders have separate delivery markers, so enabling email does not suppress push notifications.
+
+For Gmail SMTP, enable 2-Step Verification and create a Google App Password. Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` to the sending Gmail address, `SMTP_PASS` to the App Password, and `SMTP_FROM` to the desired sender address in `.env` and in the deployment environment. Also configure `CRON_SECRET` and `APP_URL` (the public TaskManage URL). Never commit these credentials.
+
+Apply the email-reminder database migration and regenerate Prisma Client before running or deploying:
+
+```powershell
+npm run db:migrate
+npm run db:generate
+```
+
+To invoke the protected route locally, start the app and send a GET request with the configured bearer secret:
+
+```powershell
+Invoke-WebRequest -Method Get -Uri http://localhost:3000/api/cron/task-reminders -Headers @{ Authorization = "Bearer $env:CRON_SECRET" }
+```
+
+For a one-off live email test, use an eligible task ID and explicitly confirm that the script may send a real email:
+
+```powershell
+node scripts/send-task-email-reminder.js <task-id> --confirm-send
+```
+
+The scheduled job uses the same endpoint. A failed email delivery leaves the task eligible for a later scheduled run; successful email delivery is recorded independently per due date.
+
 ## Next.js scripts
 
 The project also provides the standard Next.js `build`, `start`, and `lint` scripts.

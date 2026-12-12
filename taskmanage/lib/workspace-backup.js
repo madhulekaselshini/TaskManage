@@ -109,6 +109,8 @@ function validateTask(task) {
     isNullableId(task.recurrenceParentId) &&
     isDateOnly(task.dueDate, true) &&
     isDateOnly(task.reminderSentFor, true) &&
+    (task.emailReminderSentFor === undefined ||
+      isDateOnly(task.emailReminderSentFor, true)) &&
     isDateTime(task.completedAt, true) &&
     task.archived !== undefined &&
     typeof task.archived === "boolean" &&

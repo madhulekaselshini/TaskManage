@@ -120,6 +120,7 @@ export async function restoreWorkspace(database, userId, input) {
         recurrenceParentId: mapNullableId(tasksPlan.idMap, task.recurrenceParentId),
         dueDate: toDateOnly(task.dueDate),
         reminderSentFor: toDateOnly(task.reminderSentFor),
+        emailReminderSentFor: toDateOnly(task.emailReminderSentFor),
         archived: task.archived,
         difficulty: task.difficulty,
         targetValue: task.targetValue,

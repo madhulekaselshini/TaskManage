@@ -46,6 +46,9 @@ model Task {
   updatedAt             DateTime        @updatedAt
   userId                String
   reminderSentFor       DateTime?       @db.Date
+  emailReminderSentFor  DateTime?       @db.Date
+  emailReminderClaimToken String?
+  emailReminderClaimedAt DateTime?
   frequency             TaskFrequency   @default(NONE)
   recurrenceParentId    String?
   completedAt           DateTime?

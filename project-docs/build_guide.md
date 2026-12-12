@@ -366,12 +366,13 @@ refresh. Do not claim database persistence yet.
     approved.
 12. Do not put real user passwords or secrets in seed data.
 
-For local development, use the Supabase **Session pooler** URI copied
-from the project dashboard. It is suitable for the long-lived Next.js
-development server and Prisma migrations. Do not use the transaction
-pooler for this setup. Keep the URI in the ignored `.env` file and never
-expose it to browser code. Auth.js remains the authentication provider;
-do not add Supabase Auth or the Supabase JavaScript client.
+Use the Supabase **Transaction pooler** URI (port `6543`) for app
+runtime requests and the **Session pooler** URI (port `5432`) for Prisma
+migrations. Set these as `DATABASE_URL` and `DIRECT_URL` respectively;
+append `pgbouncer=true` to the transaction-pooler URL. Keep both URIs in
+the ignored `.env` file and never expose them to browser code. Auth.js
+remains the authentication provider; do not add Supabase Auth or the
+Supabase JavaScript client.
 
 Apply committed migrations to Supabase with `prisma migrate deploy`.
 Use `prisma migrate dev` only when intentionally creating a new migration
