@@ -68,7 +68,7 @@ test("protects every authenticated API method and keeps Auth.js session public",
       method,
       ...(method === "GET" ? {} : { data: {} }),
     });
-    expect(response.status, `${method} ${path}`).toBe(401);
+      expect(response.status(), `${method} ${path}`).toBe(401);
   }
 
   const authSession = await request.get("/api/auth/session");

@@ -24,6 +24,7 @@ export const taskSelection = {
   status: true,
   priority: true,
   frequency: true,
+  recurrenceParentId: true,
   recurrenceWeekdays: true,
   dueDate: true,
   archived: true,
@@ -63,6 +64,7 @@ export function toTaskResponse(task) {
     status: task.status,
     priority: task.priority,
     frequency: task.frequency,
+    recurrenceParentId: task.recurrenceParentId ?? null,
     recurrenceWeekdays: Array.isArray(task.recurrenceWeekdays)
       ? task.recurrenceWeekdays
       : [],
