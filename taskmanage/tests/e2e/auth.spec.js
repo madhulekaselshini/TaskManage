@@ -18,12 +18,12 @@ test("registers new users, rejects duplicates, and authenticates with credential
   await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByLabel("Confirm password").fill(user.password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(page.locator("form").getByRole("alert")).toHaveText(
     "An account with this email already exists.",
   );
 
   await signIn(page, user, "incorrect-password");
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(page.locator("form").getByRole("alert")).toHaveText(
     "Email or password is incorrect.",
   );
 

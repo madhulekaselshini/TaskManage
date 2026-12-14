@@ -9,11 +9,15 @@ test("completes a Today task and undoes the completion", async ({ page }) => {
     name: `Complete ${taskTitle}`,
   });
   await expect(complete).toBeVisible();
-  await complete.check();
+  await complete.click();
   await expect(
     page.getByRole("checkbox", { name: `Reopen ${taskTitle}` }),
   ).toBeChecked();
 
+  const achievementDialog = page.getByRole("dialog", {
+    name: "Achievement unlocked!",
+  });
+  await achievementDialog.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: `Complete ${taskTitle}` }),
@@ -37,9 +41,7 @@ test("repeatedly navigates between Profile and workspace routes", async ({
 
     await page.getByRole("button", { name: "Tasks", exact: true }).click();
     await expect(page).toHaveURL(/\/tasks$/);
-    await expect(
-      page.getByRole("heading", { name: "My Tasks", exact: true }),
-    ).toBeVisible();
+    await expect(page.locator("h1")).toHaveText("My Tasks");
 
     await page.getByRole("button", { name: "Timeline", exact: true }).click();
     await expect(page).toHaveURL(/\/timeline$/);
@@ -68,11 +70,14 @@ test("keeps task logs until permanent deletion and then removes them", async ({
 
   await page.reload();
   const recentActivity = page.locator(".recent-activity");
+  const deletedActivity = recentActivity
+    .locator(".recent-activity-item")
+    .filter({ hasText: "Deleted" })
+    .filter({ hasText: "Recoverable recent activity item" });
   await expect(recentActivity.getByRole("heading", { name: "Recent activity" }))
     .toBeVisible();
-  await expect(recentActivity.getByText("Deleted", { exact: true })).toBeVisible();
-  await expect(recentActivity.getByText("Recoverable recent activity item"))
-    .toBeVisible();
+  await expect(deletedActivity).toHaveCount(1);
+  await expect(deletedActivity).toBeVisible();
   await expect(recentActivity.getByText(activeTaskTitle)).toBeVisible();
 
   expect(
@@ -95,13 +100,25 @@ test("keeps task logs until permanent deletion and then removes them", async ({
 test("runs the Focus timer lifecycle and changes notification preference", async ({
   page,
 }) => {
+  const appOrigin = new URL(test.info().project.use.baseURL).origin;
+  await page.context().grantPermissions(["notifications"], {
+    origin: appOrigin,
+  });
   await createWorkspace(page, { firstTaskTitle: "Focus workflow task" });
+  expect(new URL(page.url()).origin).toBe(appOrigin);
+  await expect
+    .poll(() => page.evaluate(() => Notification.permission))
+    .toBe("granted");
   await page.getByRole("button", { name: "Focus", exact: true }).click();
 
   await page.getByRole("button", { name: "Start focus session" }).click();
-  await expect(page.getByText("FOCUS SESSION")).toBeVisible();
+  await expect(
+    page.locator(".focus-tracker").getByText("FOCUS SESSION", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(
+    page.locator(".focus-tracker section > p.mt-2.text-sm.text-slate-500"),
+  ).toHaveText("Paused");
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(page.getByText("Time remaining", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "End session" }).click();
@@ -113,12 +130,12 @@ test("runs the Focus timer lifecycle and changes notification preference", async
   const focusNotifications = page.getByRole("checkbox", {
     name: "Enable focus session notifications",
   });
-  await focusNotifications.check();
+  await focusNotifications.click();
   await expect(focusNotifications).toBeChecked();
   await expect(
     page.getByText("Browser notifications are on while TaskManage is open."),
   ).toBeVisible();
-  await focusNotifications.uncheck();
+  await focusNotifications.click();
   await expect(focusNotifications).not.toBeChecked();
 });
 

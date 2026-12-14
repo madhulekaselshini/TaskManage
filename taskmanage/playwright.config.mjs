@@ -23,6 +23,7 @@ export default defineConfig({
   use: {
     baseURL,
     browserName: "chromium",
+    channel: "chromium",
     permissions: ["notifications"],
     trace: "retain-on-failure",
   },
