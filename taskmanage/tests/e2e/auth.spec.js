@@ -29,5 +29,10 @@ test("registers new users, rejects duplicates, and authenticates with credential
 
   await signIn(page, user);
   await finishOnboarding(page, user, "Authentication onboarding task");
-  await expect(page.getByText("Authentication onboarding task")).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "Authentication onboarding task",
+      exact: true,
+    }),
+  ).toBeVisible();
 });

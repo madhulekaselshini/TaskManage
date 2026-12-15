@@ -127,6 +127,9 @@ test("runs the Focus timer lifecycle and changes notification preference", async
   ).toBeVisible();
 
   await page.goto("/settings");
+  await page.evaluate(() => {
+    delete window.PushManager;
+  });
   const focusNotifications = page.getByRole("checkbox", {
     name: "Enable focus session notifications",
   });
