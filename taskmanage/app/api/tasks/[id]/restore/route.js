@@ -6,6 +6,7 @@ import {
   toTaskResponse,
 } from "@/lib/task-api";
 import { withJsonErrorHandling } from "@/lib/api-route";
+import { deliverImmediateTaskReminders } from "@/lib/immediate-task-reminders";
 import { evaluateProjectCompletion } from "@/lib/progression";
 import { getUserTimeZone } from "@/lib/user-time-zone";
 
@@ -85,7 +86,18 @@ async function handlePOST(_request, { params }) {
     return Response.json({ error: "Could not restore this task." }, { status: 500 });
   }
 
-  return Response.json({ task: toTaskResponse(result.task), ...(result.progression ? { progression: result.progression } : {}) });
+  const reminderWarning = await deliverImmediateTaskReminders({
+    task: result.task,
+    userId,
+    timeZone,
+    actionLabel: "restored",
+  });
+
+  return Response.json({
+    task: toTaskResponse(result.task),
+    ...(result.progression ? { progression: result.progression } : {}),
+    ...(reminderWarning ? { reminderWarning } : {}),
+  });
 }
 
 export const POST = withJsonErrorHandling(handlePOST);

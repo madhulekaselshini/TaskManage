@@ -36,7 +36,7 @@ Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately c
 
 ## Task email reminders
 
-The existing CRON_SECRET-protected `/api/cron/task-reminders` endpoint emails the registered account address for active, unfinished tasks due the next local calendar day. It waits until 9:00 a.m. in each owner's saved time zone; the five-minute GitHub Actions schedule normally delivers shortly after that time. Completed, archived, deleted, and other non-active statuses are ineligible. Email and push reminders have separate delivery markers, so enabling email does not suppress push notifications.
+The existing CRON_SECRET-protected `/api/cron/task-reminders` endpoint emails the registered account address for active, unfinished tasks due the next local calendar day. It waits until 9:00 a.m. in each owner's saved time zone; the five-minute GitHub Actions schedule normally delivers shortly after that time, and creating, rescheduling, reopening, unarchiving, or restoring a due-tomorrow task at or after 9:00 a.m. local time also sends the reminder email immediately. Completed, archived, deleted, and other non-active statuses are ineligible. Email and push reminders have separate delivery markers, so enabling email does not suppress push notifications.
 
 For Gmail SMTP, enable 2-Step Verification and create a Google App Password. Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` to the sending Gmail address, `SMTP_PASS` to the App Password, and `SMTP_FROM` to the desired sender address in `.env` and in the deployment environment. Also configure `CRON_SECRET` and `APP_URL` (the public TaskManage URL). The cron route also services Web Push and expects `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`. Never commit these credentials.
 
@@ -205,9 +205,9 @@ To enable reminders in production:
    Run this from the `taskmanage` directory with `DIRECT_URL` set to the production Supabase Session Pooler URI. The deployed app should use the Supabase Transaction Pooler URI as `DATABASE_URL`. Keep both URIs and all notification secrets private.
 4. Deploy the application to Vercel. The checked-in `vercel.json` provides a daily fallback check for task reminders; GitHub Actions performs the five-minute checks needed for user-local reminder times.
 5. In the GitHub repository settings, add Actions secrets:
-   - `FOCUS_NOTIFICATION_CRON_URL` — the deployed URL ending in `/api/cron/focus-notifications`
+   - `FOCUS_NOTIFICATION_CRON_URL` — the deployed public URL ending in `/api/cron/focus-notifications` (for example `https://task-manage-q28r.vercel.app/api/cron/focus-notifications`)
    - `CRON_SECRET` — the same value configured in Vercel
-   - `VERCEL_AUTOMATION_BYPASS_SECRET` — a Vercel **Protection Bypass for Automation** secret, used to reach a deployment protected by Vercel Authentication
+   - `VERCEL_AUTOMATION_BYPASS_SECRET` — optional; only needed if `FOCUS_NOTIFICATION_CRON_URL` targets a deployment protected by Vercel Authentication
 
    Ensure Actions are enabled and this workflow is present on the repository's default branch. The workflow validates the API's JSON response, so a Vercel authentication page cannot produce a green run. Use **Actions → Focus session notifications → Run workflow** to verify access and configuration.
 6. Redeploy after setting environment variables. Sign in and enable **Browser notifications** for task reminders and/or **Focus session notifications** on the dashboard. Allow notification permission when prompted.
@@ -257,4 +257,4 @@ TaskManage is deployed to Vercel from the `madhulekaselshini/TaskManage` GitHub 
 - After changing an environment variable, redeploy so the deployment uses the updated value.
 - After deployment, verify registration, login, and task persistence.
 
-Production site: <https://task-manage-q28r-git-main-madhulekaselshini.vercel.app/>
+Production site: <https://task-manage-q28r.vercel.app/>

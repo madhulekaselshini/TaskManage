@@ -9,6 +9,7 @@ import {
 } from "@/lib/weekly-work";
 import {
   createTaskReminderTransporter,
+  getTaskEmailReminderConfig,
   getTaskManageUrl,
   isTaskEmailReminderDueForUser,
   sendTaskDueTomorrowEmail,
@@ -50,9 +51,9 @@ async function handleGET(request) {
   let emailFrom = "";
   let appUrl = "";
   try {
-    const config = createTaskReminderTransporter();
-    emailTransporter = config;
-    emailFrom = process.env.SMTP_FROM;
+    const config = getTaskEmailReminderConfig();
+    emailTransporter = createTaskReminderTransporter();
+    emailFrom = config.from;
     appUrl = getTaskManageUrl();
   } catch (error) {
     emailFailed += 1;
@@ -134,6 +135,8 @@ async function handleGET(request) {
             ? error.code
             : "UNKNOWN",
       });
+    } finally {
+      emailTransporter.close?.();
     }
   }
 

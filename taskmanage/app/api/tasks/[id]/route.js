@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { sendImmediateTaskReminder } from "@/lib/push-reminders";
+import { deliverImmediateTaskReminders } from "@/lib/immediate-task-reminders";
 import {
   getTaskUserId,
   readJsonBody,
@@ -136,6 +136,13 @@ async function handlePATCH(request, { params }) {
         ...(taskMarkedComplete ? { completedAt: new Date() } : {}),
         ...(taskReopened ? { completedAt: null } : {}),
         ...(shouldResetReminder ? { reminderSentFor: null } : {}),
+        ...(dueDateChanged
+          ? {
+              emailReminderSentFor: null,
+              emailReminderClaimToken: null,
+              emailReminderClaimedAt: null,
+            }
+          : {}),
       },
     });
 
@@ -260,22 +267,18 @@ async function handlePATCH(request, { params }) {
     return Response.json({ error: "Task not found." }, { status: 404 });
   }
 
-  let reminderWarning = null;
-  const reminderTarget = nextTask ?? (shouldResetReminder && !task.archived ? task : null);
-  if (reminderTarget) {
-    try {
-      reminderWarning = await sendImmediateTaskReminder({
-        ...reminderTarget,
+  const becameUnarchived = archiveChanged && !task.archived;
+  const reminderTarget =
+    nextTask ??
+    ((shouldResetReminder || becameUnarchived) && !task.archived ? task : null);
+  const reminderWarning = reminderTarget
+    ? await deliverImmediateTaskReminders({
+        task: reminderTarget,
         userId,
-      });
-    } catch (error) {
-      console.error("Task updated, but its immediate reminder failed.", {
-        taskId: reminderTarget.id,
-        error: error instanceof Error ? error.message : "Unknown push delivery error.",
-      });
-      reminderWarning = "Task saved, but its reminder notification could not be delivered.";
-    }
-  }
+        timeZone,
+        actionLabel: "updated",
+      })
+    : null;
 
   return Response.json({
     task: toTaskResponse(task),

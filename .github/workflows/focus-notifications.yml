@@ -25,17 +25,21 @@ jobs:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           set -euo pipefail
-          if [[ -z "$FOCUS_NOTIFICATION_CRON_URL" || -z "$CRON_SECRET" || -z "$VERCEL_AUTOMATION_BYPASS_SECRET" ]]; then
-            echo "Configure FOCUS_NOTIFICATION_CRON_URL, CRON_SECRET, and VERCEL_AUTOMATION_BYPASS_SECRET repository secrets."
+          if [[ -z "$FOCUS_NOTIFICATION_CRON_URL" || -z "$CRON_SECRET" ]]; then
+            echo "Configure FOCUS_NOTIFICATION_CRON_URL and CRON_SECRET repository secrets."
             exit 1
           fi
           FOCUS_CRON_URL="$(node taskmanage/scripts/cron-endpoint-url.mjs focus)"
+          bypass_header=()
+          if [[ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]]; then
+            bypass_header=(-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET")
+          fi
           response="$(curl --fail-with-body --silent --show-error --max-time 50 \
             -H "Authorization: Bearer $CRON_SECRET" \
-            -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" \
+            "${bypass_header[@]}" \
             "$FOCUS_CRON_URL")"
-          if ! jq -e 'type == "object" and (.completed | type == "number") and (.sent | type == "number") and (.failed == 0) and (.retried | type == "number")' <<< "$response" >/dev/null; then
-            echo "Focus notification endpoint did not return its expected JSON response."
+          if ! jq -e 'type == "object" and (.completed | type == "number") and (.sent | type == "number") and (.failed == 0) and (.retried | type == "number")' <<< "$response" >/dev/null 2>&1; then
+            echo "Focus notification endpoint did not return its expected JSON response (if Vercel Authentication is enabled on the target URL, configure VERCEL_AUTOMATION_BYPASS_SECRET or use the public production domain)."
             exit 1
           fi
           jq -r '"Focus notifications: completed=\(.completed), sent=\(.sent), failed=\(.failed), retried=\(.retried)"' <<< "$response"
@@ -52,17 +56,21 @@ jobs:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           set -euo pipefail
-          if [[ -z "$FOCUS_NOTIFICATION_CRON_URL" || -z "$CRON_SECRET" || -z "$VERCEL_AUTOMATION_BYPASS_SECRET" ]]; then
-            echo "Configure FOCUS_NOTIFICATION_CRON_URL, CRON_SECRET, and VERCEL_AUTOMATION_BYPASS_SECRET repository secrets."
+          if [[ -z "$FOCUS_NOTIFICATION_CRON_URL" || -z "$CRON_SECRET" ]]; then
+            echo "Configure FOCUS_NOTIFICATION_CRON_URL and CRON_SECRET repository secrets."
             exit 1
           fi
           TASK_REMINDER_CRON_URL="$(node taskmanage/scripts/cron-endpoint-url.mjs task-reminders)"
+          bypass_header=()
+          if [[ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]]; then
+            bypass_header=(-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET")
+          fi
           response="$(curl --fail-with-body --silent --show-error --max-time 50 \
             -H "Authorization: Bearer $CRON_SECRET" \
-            -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" \
+            "${bypass_header[@]}" \
             "$TASK_REMINDER_CRON_URL")"
-          if ! jq -e 'type == "object" and (.emailSent | type == "number") and (.emailFailed == 0) and (.sent | type == "number") and (.failed == 0)' <<< "$response" >/dev/null; then
-            echo "Task reminder endpoint did not return its expected JSON response or reported a delivery failure."
+          if ! jq -e 'type == "object" and (.emailSent | type == "number") and (.emailFailed == 0) and (.sent | type == "number") and (.failed == 0)' <<< "$response" >/dev/null 2>&1; then
+            echo "Task reminder endpoint did not return its expected JSON response or reported a delivery failure (if Vercel Authentication is enabled on the target URL, configure VERCEL_AUTOMATION_BYPASS_SECRET or use the public production domain)."
             exit 1
           fi
           jq -r '"Task reminders: emailSent=\(.emailSent), emailFailed=\(.emailFailed), pushSent=\(.sent), pushFailed=\(.failed)"' <<< "$response"

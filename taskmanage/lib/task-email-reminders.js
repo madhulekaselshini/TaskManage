@@ -46,6 +46,11 @@ export function isTaskEmailReminderDueForUser(task, now = new Date()) {
   return localHour >= 9;
 }
 
+export function hasTaskEmailReminderEnv(environment = process.env) {
+  return ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"]
+    .every((name) => Boolean(environment[name]?.trim()));
+}
+
 export function getTaskEmailReminderConfig(environment = process.env) {
   const missing = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"]
     .filter((name) => !environment[name]?.trim());
@@ -53,18 +58,18 @@ export function getTaskEmailReminderConfig(environment = process.env) {
     throw new Error(`Missing email reminder configuration: ${missing.join(", ")}.`);
   }
 
-  const port = Number(environment.SMTP_PORT);
+  const port = Number(environment.SMTP_PORT.trim());
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("SMTP_PORT must be a valid TCP port.");
   }
 
   return {
-    host: environment.SMTP_HOST,
+    host: environment.SMTP_HOST.trim(),
     port,
     secure: port === 465,
-    user: environment.SMTP_USER,
-    pass: environment.SMTP_PASS,
-    from: environment.SMTP_FROM,
+    user: environment.SMTP_USER.trim(),
+    pass: environment.SMTP_PASS.trim(),
+    from: environment.SMTP_FROM.trim(),
   };
 }
 
@@ -156,6 +161,7 @@ export async function sendTaskDueTomorrowEmail(
   if (
     !task ||
     !task.dueDate ||
+    !task.user?.email ||
     task.deletedAt ||
     task.archived ||
     !reminderStatuses.includes(task.status) ||
@@ -216,6 +222,7 @@ export async function sendTaskDueTomorrowEmail(
     !claimedTask ||
     claimedTask.emailReminderClaimToken !== claimToken ||
     !claimedTask.dueDate ||
+    !claimedTask.user?.email ||
     claimedTask.deletedAt ||
     claimedTask.archived ||
     !reminderStatuses.includes(claimedTask.status) ||
@@ -288,5 +295,57 @@ async function releaseTaskEmailReminderClaim(database, taskId, claimToken) {
   });
   if (released.count !== 1) {
     throw new Error("Could not release the task email reminder claim.");
+  }
+}
+
+/**
+ * Send an immediate due-tomorrow email reminder when SMTP is configured and it is
+ * already 9:00 a.m. or later in the task owner's time zone.
+ */
+export async function sendImmediateTaskEmailReminder(
+  database,
+  task,
+  {
+    timeZone = DEFAULT_TIME_ZONE,
+    now = new Date(),
+    environment = process.env,
+    createTransporter = createTaskReminderTransporter,
+  } = {},
+) {
+  if (
+    !task?.id ||
+    !task.dueDate ||
+    task.deletedAt ||
+    task.archived ||
+    !reminderStatuses.includes(task.status) ||
+    !hasTaskEmailReminderEnv(environment)
+  ) {
+    return "skipped";
+  }
+
+  const resolvedTimeZone = isValidTimeZone(timeZone)
+    ? timeZone
+    : DEFAULT_TIME_ZONE;
+  if (
+    !isTaskEmailReminderDueForUser(
+      { dueDate: task.dueDate, user: { timeZone: resolvedTimeZone } },
+      now,
+    )
+  ) {
+    return "skipped";
+  }
+
+  const config = getTaskEmailReminderConfig(environment);
+  const transporter = createTransporter(environment);
+  try {
+    return await sendTaskDueTomorrowEmail(database, {
+      taskId: task.id,
+      now,
+      transporter,
+      from: config.from,
+      appUrl: getTaskManageUrl(environment),
+    });
+  } finally {
+    transporter.close?.();
   }
 }

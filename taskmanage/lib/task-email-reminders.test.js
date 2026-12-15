@@ -4,8 +4,10 @@ import {
   buildTaskDueTomorrowEmail,
   getTaskEmailReminderConfig,
   getTaskManageUrl,
+  hasTaskEmailReminderEnv,
   isTaskEmailReminderDueForUser,
   isTaskDueTomorrowForUser,
+  sendImmediateTaskEmailReminder,
   sendTaskDueTomorrowEmail,
 } from "./task-email-reminders.js";
 
@@ -138,6 +140,7 @@ test("builds a plain-text and HTML email with an escaped title and due date", ()
 });
 
 test("requires SMTP settings and validates the port without exposing values", () => {
+  assert.equal(hasTaskEmailReminderEnv({}), false);
   assert.throws(
     () => getTaskEmailReminderConfig({}),
     /SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM/,
@@ -153,6 +156,18 @@ test("requires SMTP settings and validates the port without exposing values", ()
       }),
     /SMTP_PORT must be a valid TCP port/,
   );
+
+  const trimmed = getTaskEmailReminderConfig({
+    SMTP_HOST: " smtp.gmail.com ",
+    SMTP_PORT: " 587 ",
+    SMTP_USER: " user@example.com ",
+    SMTP_PASS: " secret ",
+    SMTP_FROM: " TaskManage <noreply@example.com> ",
+  });
+  assert.equal(trimmed.host, "smtp.gmail.com");
+  assert.equal(trimmed.port, 587);
+  assert.equal(trimmed.secure, false);
+  assert.equal(trimmed.from, "TaskManage <noreply@example.com>");
 });
 
 test("uses a configured application URL and falls back to local development", () => {
@@ -381,6 +396,92 @@ test("releases a claim if eligibility changes after the atomic claim", async () 
     if (reads === 2) task.status = "COMPLETED";
     return originalFindUnique(...args);
   };
+  let sends = 0;
+
+  const result = await sendTaskDueTomorrowEmail(
+    database,
+    reminderOptions({ sendMail: async () => { sends += 1; } }),
+  );
+
+  assert.equal(result, "skipped");
+  assert.equal(sends, 0);
+  assert.equal(task.emailReminderClaimToken, null);
+});
+
+const smtpEnv = {
+  SMTP_HOST: "smtp.gmail.com",
+  SMTP_PORT: "587",
+  SMTP_USER: "sender@example.com",
+  SMTP_PASS: "secret",
+  SMTP_FROM: "TaskManage <noreply@example.com>",
+  APP_URL: "https://taskmanage.example/",
+};
+
+test("immediate email reminder skips when SMTP is unconfigured or before 9 a.m.", async () => {
+  const task = createTask();
+  const database = createDatabase(task);
+  let transporterCreated = false;
+
+  assert.equal(
+    await sendImmediateTaskEmailReminder(database, task, {
+      timeZone: "Asia/Kolkata",
+      now: reminderNow,
+      environment: {},
+      createTransporter: () => {
+        transporterCreated = true;
+        return { sendMail: async () => {}, close: () => {} };
+      },
+    }),
+    "skipped",
+  );
+  assert.equal(
+    await sendImmediateTaskEmailReminder(database, task, {
+      timeZone: "Asia/Kolkata",
+      now: new Date("2026-12-11T03:29:59.000Z"),
+      environment: smtpEnv,
+      createTransporter: () => {
+        transporterCreated = true;
+        return { sendMail: async () => {}, close: () => {} };
+      },
+    }),
+    "skipped",
+  );
+  assert.equal(transporterCreated, false);
+});
+
+test("immediate email reminder sends and closes transporter when eligible at or after 9 a.m.", async () => {
+  const task = createTask();
+  const database = createDatabase(task);
+  let sends = 0;
+  let closed = false;
+
+  const result = await sendImmediateTaskEmailReminder(database, task, {
+    timeZone: "Asia/Kolkata",
+    now: reminderNow,
+    environment: smtpEnv,
+    createTransporter: () => ({
+      sendMail: async (message) => {
+        sends += 1;
+        assert.equal(message.to, "owner@example.com");
+      },
+      close: () => {
+        closed = true;
+      },
+    }),
+  });
+
+  assert.equal(result, "sent");
+  assert.equal(sends, 1);
+  assert.equal(closed, true);
+  assert.equal(
+    database.state.task.emailReminderSentFor.getTime(),
+    reminderDueDate.getTime(),
+  );
+});
+
+test("skips tasks whose owner has no email without claiming", async () => {
+  const task = createTask({ user: { email: "", timeZone: "Asia/Kolkata" } });
+  const database = createDatabase(task);
   let sends = 0;
 
   const result = await sendTaskDueTomorrowEmail(
