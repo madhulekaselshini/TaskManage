@@ -28,6 +28,24 @@ export function isTaskDueTomorrowForUser(task, now = new Date()) {
   return getDateKey(task.dueDate) === addCalendarDays(localToday, 1);
 }
 
+export function isTaskEmailReminderDueForUser(task, now = new Date()) {
+  if (!isTaskDueTomorrowForUser(task, now)) return false;
+
+  const timeZone = isValidTimeZone(task.user.timeZone)
+    ? task.user.timeZone
+    : DEFAULT_TIME_ZONE;
+  const timeParts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const localHour = Number(
+    timeParts.find(({ type }) => type === "hour")?.value,
+  );
+
+  return localHour >= 9;
+}
+
 export function getTaskEmailReminderConfig(environment = process.env) {
   const missing = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"]
     .filter((name) => !environment[name]?.trim());
@@ -141,7 +159,7 @@ export async function sendTaskDueTomorrowEmail(
     task.deletedAt ||
     task.archived ||
     !reminderStatuses.includes(task.status) ||
-    !isTaskDueTomorrowForUser(task, now) ||
+    !isTaskEmailReminderDueForUser(task, now) ||
     getDateKey(task.emailReminderSentFor) === getDateKey(task.dueDate)
   ) {
     return "skipped";
@@ -201,7 +219,7 @@ export async function sendTaskDueTomorrowEmail(
     claimedTask.deletedAt ||
     claimedTask.archived ||
     !reminderStatuses.includes(claimedTask.status) ||
-    !isTaskDueTomorrowForUser(claimedTask, now) ||
+    !isTaskEmailReminderDueForUser(claimedTask, now) ||
     getDateKey(claimedTask.emailReminderSentFor) === getDateKey(claimedTask.dueDate)
   ) {
     await releaseTaskEmailReminderClaim(database, taskId, claimToken);

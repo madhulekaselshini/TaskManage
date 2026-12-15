@@ -10,7 +10,7 @@ import {
 import {
   createTaskReminderTransporter,
   getTaskManageUrl,
-  isTaskDueTomorrowForUser,
+  isTaskEmailReminderDueForUser,
   sendTaskDueTomorrowEmail,
 } from "@/lib/task-email-reminders";
 import { shouldSendImmediateReminder } from "@/lib/task-reminders";
@@ -94,7 +94,7 @@ async function handleGET(request) {
 
         for (const candidate of candidates) {
           if (
-            !isTaskDueTomorrowForUser(
+            !isTaskEmailReminderDueForUser(
               { dueDate: candidate.dueDate, user: candidate.user },
               now,
             ) ||

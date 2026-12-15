@@ -36,9 +36,11 @@ Use `npm run db:migrate:dev -- --name <migration-name>` only when deliberately c
 
 ## Task email reminders
 
-The existing CRON_SECRET-protected `/api/cron/task-reminders` endpoint sends an email one local calendar day before an active, incomplete task is due. It uses the owner's saved time zone and registered email address. Email and push reminders have separate delivery markers, so enabling email does not suppress push notifications.
+The existing CRON_SECRET-protected `/api/cron/task-reminders` endpoint emails the registered account address for active, unfinished tasks due the next local calendar day. It waits until 9:00 a.m. in each owner's saved time zone; the five-minute GitHub Actions schedule normally delivers shortly after that time. Completed, archived, deleted, and other non-active statuses are ineligible. Email and push reminders have separate delivery markers, so enabling email does not suppress push notifications.
 
-For Gmail SMTP, enable 2-Step Verification and create a Google App Password. Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` to the sending Gmail address, `SMTP_PASS` to the App Password, and `SMTP_FROM` to the desired sender address in `.env` and in the deployment environment. Also configure `CRON_SECRET` and `APP_URL` (the public TaskManage URL). Never commit these credentials.
+For Gmail SMTP, enable 2-Step Verification and create a Google App Password. Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` to the sending Gmail address, `SMTP_PASS` to the App Password, and `SMTP_FROM` to the desired sender address in `.env` and in the deployment environment. Also configure `CRON_SECRET` and `APP_URL` (the public TaskManage URL). The cron route also services Web Push and expects `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`. Never commit these credentials.
+
+The GitHub workflow runs every five minutes and uses the user's time zone to determine when the reminder is due. The Vercel cron in `vercel.json` is a daily fallback at 03:30 UTC (09:00 in Asia/Kolkata), not a 9:00 a.m. fallback for every time zone.
 
 Apply the email-reminder database migration and regenerate Prisma Client before running or deploying:
 
@@ -171,7 +173,7 @@ consent migration before deploying this route.
 
 ## Browser push notifications
 
-Task reminders and Focus session completion alerts have separate controls and can share one browser subscription. The GitHub Actions workflow checks reminders every five minutes and sends them after 8:30 a.m. in each user's saved time zone for unfinished tasks due the next day. If a user creates or changes an unfinished task to be due tomorrow during or after that window, the app sends the reminder immediately instead.
+Task reminders and Focus session completion alerts have separate controls and can share one browser subscription. Browser push task reminders are checked every five minutes and sent after 8:30 a.m. in each user's saved time zone for unfinished tasks due the next day. If a user creates or changes an unfinished task to be due tomorrow during or after that window, the app sends the push reminder immediately. Email reminders are separate and are sent by the same scheduled worker at or after 9:00 a.m. in the user's saved time zone.
 
 Focus completion alerts and task reminders are checked by protected API endpoints every five minutes through the GitHub Actions workflow at `.github/workflows/focus-notifications.yml`. The focus worker processes up to ten due sessions per run; a large simultaneous backlog may take later runs to drain. Delivery is approximate: GitHub may delay or drop scheduled workflow runs during high load, and push services or devices can add further delay. A successful response from a push service means it accepted the notification; it does not prove that the browser or operating system displayed it. See [GitHub scheduled workflows](https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#schedule).
 
@@ -205,8 +207,9 @@ To enable reminders in production:
 5. In the GitHub repository settings, add Actions secrets:
    - `FOCUS_NOTIFICATION_CRON_URL` — the deployed URL ending in `/api/cron/focus-notifications`
    - `CRON_SECRET` — the same value configured in Vercel
+   - `VERCEL_AUTOMATION_BYPASS_SECRET` — a Vercel **Protection Bypass for Automation** secret, used to reach a deployment protected by Vercel Authentication
 
-   Ensure Actions are enabled and this workflow is present on the repository's default branch. Use **Actions → Focus session notifications → Run workflow** once to verify the protected endpoint responds.
+   Ensure Actions are enabled and this workflow is present on the repository's default branch. The workflow validates the API's JSON response, so a Vercel authentication page cannot produce a green run. Use **Actions → Focus session notifications → Run workflow** to verify access and configuration.
 6. Redeploy after setting environment variables. Sign in and enable **Browser notifications** for task reminders and/or **Focus session notifications** on the dashboard. Allow notification permission when prompted.
 
 Notifications require a supported browser, HTTPS, and user permission. Permission is requested only when the user turns a notification setting on. A denied permission must be changed in the browser's site settings. On iPhone or iPad, users must add the website to their Home Screen before enabling push notifications. The service worker displays alerts while the site is closed. `NEXT_PUBLIC_VAPID_PUBLIC_KEY` must be available when Next.js builds the app. A notification marked sent means a push service accepted it, not that a device displayed it.

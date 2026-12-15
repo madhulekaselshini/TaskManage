@@ -4,6 +4,7 @@ import {
   buildTaskDueTomorrowEmail,
   getTaskEmailReminderConfig,
   getTaskManageUrl,
+  isTaskEmailReminderDueForUser,
   isTaskDueTomorrowForUser,
   sendTaskDueTomorrowEmail,
 } from "./task-email-reminders.js";
@@ -28,6 +29,95 @@ test("matches the next local calendar date in each user's configured timezone", 
       new Date("2026-12-11T00:00:00.000Z"),
     ),
     false,
+  );
+});
+
+test("sends at or after 9 a.m. in the task owner's timezone", () => {
+  const task = {
+    dueDate: new Date("2026-12-12T00:00:00.000Z"),
+    user: { timeZone: "Asia/Kolkata" },
+  };
+
+  assert.equal(
+    isTaskEmailReminderDueForUser(task, new Date("2026-12-11T03:29:59.000Z")),
+    false,
+  );
+  assert.equal(
+    isTaskEmailReminderDueForUser(task, new Date("2026-12-11T03:30:00.000Z")),
+    true,
+  );
+  assert.equal(
+    isTaskEmailReminderDueForUser(
+      { ...task, user: { timeZone: "America/Los_Angeles" } },
+      new Date("2026-12-11T16:59:59.000Z"),
+    ),
+    false,
+  );
+  assert.equal(
+    isTaskEmailReminderDueForUser(
+      { ...task, user: { timeZone: "America/Los_Angeles" } },
+      new Date("2026-12-11T17:00:00.000Z"),
+    ),
+    true,
+  );
+});
+
+test("handles local midnight and daylight-saving transitions", () => {
+  const istTask = {
+    dueDate: new Date("2026-12-15T00:00:00.000Z"),
+    user: { timeZone: "Asia/Kolkata" },
+  };
+  assert.equal(
+    isTaskEmailReminderDueForUser(
+      istTask,
+      new Date("2026-12-14T18:29:59.000Z"),
+    ),
+    true,
+  );
+  assert.equal(
+    isTaskEmailReminderDueForUser(
+      istTask,
+      new Date("2026-12-14T18:30:00.000Z"),
+    ),
+    false,
+  );
+
+  const newYorkSpringTask = {
+    dueDate: new Date("2026-03-09T00:00:00.000Z"),
+    user: { timeZone: "America/New_York" },
+  };
+  assert.equal(
+    isTaskEmailReminderDueForUser(
+      newYorkSpringTask,
+      new Date("2026-03-08T12:59:59.000Z"),
+    ),
+    false,
+  );
+  assert.equal(
+    isTaskEmailReminderDueForUser(
+      newYorkSpringTask,
+      new Date("2026-03-08T13:00:00.000Z"),
+    ),
+    true,
+  );
+
+  const newYorkFallTask = {
+    dueDate: new Date("2026-11-02T00:00:00.000Z"),
+    user: { timeZone: "America/New_York" },
+  };
+  assert.equal(
+    isTaskEmailReminderDueForUser(
+      newYorkFallTask,
+      new Date("2026-11-01T13:59:59.000Z"),
+    ),
+    false,
+  );
+  assert.equal(
+    isTaskEmailReminderDueForUser(
+      newYorkFallTask,
+      new Date("2026-11-01T14:00:00.000Z"),
+    ),
+    true,
   );
 });
 
@@ -73,7 +163,7 @@ test("uses a configured application URL and falls back to local development", ()
   assert.equal(getTaskManageUrl({}), "http://localhost:3000/");
 });
 
-const reminderNow = new Date("2026-12-11T00:00:00.000Z");
+const reminderNow = new Date("2026-12-11T03:30:00.000Z");
 const reminderDueDate = new Date("2026-12-12T00:00:00.000Z");
 
 function createTask(overrides = {}) {
@@ -221,6 +311,24 @@ test("reclaims a lease after it expires", async () => {
   assert.equal(sends, 1);
 });
 
+test("does not send a reminder before 9 a.m. in the owner's timezone", async () => {
+  const task = createTask();
+  const database = createDatabase(task);
+  let sends = 0;
+
+  const result = await sendTaskDueTomorrowEmail(
+    database,
+    reminderOptions(
+      { sendMail: async () => { sends += 1; } },
+      { now: new Date("2026-12-11T03:29:59.000Z") },
+    ),
+  );
+
+  assert.equal(result, "skipped");
+  assert.equal(sends, 0);
+  assert.equal(task.emailReminderClaimToken, null);
+});
+
 test("skips a task whose reminder was already sent for its due date", async () => {
   const database = createDatabase({
     ...createTask(),
@@ -243,6 +351,7 @@ test("skips missing, completed, archived, deleted, undated, and non-tomorrow tas
     null,
     createTask({ dueDate: null }),
     createTask({ status: "COMPLETED" }),
+    createTask({ status: "CANCELLED" }),
     createTask({ archived: true }),
     createTask({ deletedAt: new Date("2026-12-10T00:00:00.000Z") }),
     createTask({ dueDate: new Date("2026-12-13T00:00:00.000Z") }),
