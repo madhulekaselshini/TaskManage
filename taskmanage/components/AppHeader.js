@@ -20,9 +20,6 @@ export default function AppHeader({ user }) {
             <Link href="/coach" className="hidden rounded-lg px-2 py-2 text-sm font-medium text-secondary hover:bg-surface hover:text-primary md:inline-flex">
               Coach
             </Link>
-            <Link href="/roadmap" className="hidden rounded-lg px-2 py-2 text-sm font-medium text-secondary hover:bg-surface hover:text-primary md:inline-flex">
-              Roadmap
-            </Link>
             <Link href="/settings" className="rounded-lg px-2 py-2 text-sm font-medium text-secondary hover:bg-surface hover:text-primary">
               Settings
             </Link>

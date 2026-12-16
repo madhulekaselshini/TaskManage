@@ -6,6 +6,12 @@ import { addCalendarDays, getLocalDateKey } from "./weekly-work.js";
 const reminderStatuses = ["PENDING", "IN_PROGRESS"];
 const claimLeaseMs = 10 * 60 * 1000;
 
+export const EMAIL_REMINDER_SLOTS = [
+  { id: "morning", label: "Morning reminder", startHour: 8 },
+  { id: "afternoon", label: "Afternoon reminder", startHour: 13 },
+  { id: "evening", label: "Evening reminder", startHour: 18 },
+];
+
 function escapeHtml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -28,14 +34,12 @@ export function isTaskDueTomorrowForUser(task, now = new Date()) {
   return getDateKey(task.dueDate) === addCalendarDays(localToday, 1);
 }
 
-export function isTaskEmailReminderDueForUser(task, now = new Date()) {
-  if (!isTaskDueTomorrowForUser(task, now)) return false;
-
-  const timeZone = isValidTimeZone(task.user.timeZone)
-    ? task.user.timeZone
+export function getEmailReminderSlot(now = new Date(), timeZone = DEFAULT_TIME_ZONE) {
+  const resolvedTimeZone = isValidTimeZone(timeZone)
+    ? timeZone
     : DEFAULT_TIME_ZONE;
   const timeParts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
+    timeZone: resolvedTimeZone,
     hour: "2-digit",
     hourCycle: "h23",
   }).formatToParts(now);
@@ -43,7 +47,43 @@ export function isTaskEmailReminderDueForUser(task, now = new Date()) {
     timeParts.find(({ type }) => type === "hour")?.value,
   );
 
-  return localHour >= 9;
+  for (let index = EMAIL_REMINDER_SLOTS.length - 1; index >= 0; index -= 1) {
+    if (localHour >= EMAIL_REMINDER_SLOTS[index].startHour) {
+      return EMAIL_REMINDER_SLOTS[index].id;
+    }
+  }
+
+  return null;
+}
+
+export function getDueEmailReminderSlot(task, now = new Date()) {
+  if (!isTaskDueTomorrowForUser(task, now)) return null;
+  return getEmailReminderSlot(now, task.user.timeZone);
+}
+
+export function isTaskEmailReminderDueForUser(task, now = new Date()) {
+  return Boolean(getDueEmailReminderSlot(task, now));
+}
+
+export function getSentEmailReminderSlotsForDueDate(task) {
+  if (
+    !task?.dueDate ||
+    getDateKey(task.emailReminderSentFor) !== getDateKey(task.dueDate)
+  ) {
+    return [];
+  }
+
+  const slots = Array.isArray(task.emailReminderSentSlots)
+    ? task.emailReminderSentSlots.filter(Boolean)
+    : [];
+  // Tasks sent under the prior single-daily-reminder schema only have emailReminderSentFor set.
+  return slots.length > 0 ? slots : ["morning"];
+}
+
+export function hasPendingEmailReminderSlotForUser(task, now = new Date()) {
+  const slot = getDueEmailReminderSlot(task, now);
+  if (!slot) return false;
+  return !getSentEmailReminderSlotsForDueDate(task).includes(slot);
 }
 
 export function hasTaskEmailReminderEnv(environment = process.env) {
@@ -102,7 +142,7 @@ export function getTaskManageUrl(environment = process.env) {
   return new URL("/", normalizedUrl).toString();
 }
 
-export function buildTaskDueTomorrowEmail({ title, dueDate, appUrl }) {
+export function buildTaskDueTomorrowEmail({ title, dueDate, appUrl, slot }) {
   const dueDateKey = getDateKey(dueDate);
   const formattedDate = new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
@@ -110,13 +150,18 @@ export function buildTaskDueTomorrowEmail({ title, dueDate, appUrl }) {
     month: "long",
     day: "numeric",
   }).format(new Date(`${dueDateKey}T12:00:00.000Z`));
+  const slotMeta = EMAIL_REMINDER_SLOTS.find((item) => item.id === slot);
+  const reminderHeading = slotMeta ? slotMeta.label : "TaskManage reminder";
   const safeTitle = escapeHtml(title);
   const safeDueDate = escapeHtml(formattedDate);
   const safeAppUrl = escapeHtml(appUrl);
+  const safeHeading = escapeHtml(reminderHeading);
 
   return {
-    subject: `Task due tomorrow: ${title}`,
-    text: `Reminder: "${title}" is due tomorrow (${formattedDate}).\n\nOpen TaskManage: ${appUrl}`,
+    subject: slotMeta
+      ? `Task due tomorrow (${slotMeta.label}): ${title}`
+      : `Task due tomorrow: ${title}`,
+    text: `${slotMeta ? slotMeta.label : "Reminder"}: "${title}" is due tomorrow (${formattedDate}).\n\nOpen TaskManage: ${appUrl}`,
     html: `<!doctype html>
 <html lang="en">
   <body style="margin:0;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
@@ -124,7 +169,7 @@ export function buildTaskDueTomorrowEmail({ title, dueDate, appUrl }) {
       <tr><td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px">
           <tr><td style="padding:32px">
-            <p style="margin:0 0 8px;color:#2563eb;font-size:14px;font-weight:bold">TaskManage reminder</p>
+            <p style="margin:0 0 8px;color:#2563eb;font-size:14px;font-weight:bold">${safeHeading}</p>
             <h1 style="margin:0 0 20px;font-size:24px">Task due tomorrow</h1>
             <p style="margin:0 0 8px;color:#475569">Your task</p>
             <p style="margin:0 0 20px;font-size:18px;font-weight:bold">${safeTitle}</p>
@@ -139,6 +184,22 @@ export function buildTaskDueTomorrowEmail({ title, dueDate, appUrl }) {
   };
 }
 
+function buildUnsentSlotWhere(dueDate, slot) {
+  return [
+    { emailReminderSentFor: null },
+    { emailReminderSentFor: { not: dueDate } },
+    {
+      AND: [
+        { emailReminderSentFor: dueDate },
+        { NOT: { emailReminderSentSlots: { has: slot } } },
+        ...(slot === "morning"
+          ? [{ NOT: { emailReminderSentSlots: { isEmpty: true } } }]
+          : []),
+      ],
+    },
+  ];
+}
+
 export async function sendTaskDueTomorrowEmail(
   database,
   { taskId, now = new Date(), transporter, from, appUrl },
@@ -150,6 +211,7 @@ export async function sendTaskDueTomorrowEmail(
       title: true,
       dueDate: true,
       emailReminderSentFor: true,
+      emailReminderSentSlots: true,
       status: true,
       archived: true,
       deletedAt: true,
@@ -158,6 +220,7 @@ export async function sendTaskDueTomorrowEmail(
     },
   });
 
+  const slot = getDueEmailReminderSlot(task, now);
   if (
     !task ||
     !task.dueDate ||
@@ -165,8 +228,8 @@ export async function sendTaskDueTomorrowEmail(
     task.deletedAt ||
     task.archived ||
     !reminderStatuses.includes(task.status) ||
-    !isTaskEmailReminderDueForUser(task, now) ||
-    getDateKey(task.emailReminderSentFor) === getDateKey(task.dueDate)
+    !slot ||
+    getSentEmailReminderSlotsForDueDate(task).includes(slot)
   ) {
     return "skipped";
   }
@@ -181,10 +244,7 @@ export async function sendTaskDueTomorrowEmail(
       deletedAt: null,
       archived: false,
       status: { in: reminderStatuses },
-      OR: [
-        { emailReminderSentFor: null },
-        { emailReminderSentFor: { not: task.dueDate } },
-      ],
+      OR: buildUnsentSlotWhere(task.dueDate, slot),
       AND: [
         {
           OR: [
@@ -210,6 +270,7 @@ export async function sendTaskDueTomorrowEmail(
       title: true,
       dueDate: true,
       emailReminderSentFor: true,
+      emailReminderSentSlots: true,
       emailReminderClaimToken: true,
       status: true,
       archived: true,
@@ -218,6 +279,7 @@ export async function sendTaskDueTomorrowEmail(
       user: { select: { email: true, timeZone: true } },
     },
   });
+  const claimedSlot = getDueEmailReminderSlot(claimedTask, now);
   if (
     !claimedTask ||
     claimedTask.emailReminderClaimToken !== claimToken ||
@@ -226,8 +288,8 @@ export async function sendTaskDueTomorrowEmail(
     claimedTask.deletedAt ||
     claimedTask.archived ||
     !reminderStatuses.includes(claimedTask.status) ||
-    !isTaskEmailReminderDueForUser(claimedTask, now) ||
-    getDateKey(claimedTask.emailReminderSentFor) === getDateKey(claimedTask.dueDate)
+    !claimedSlot ||
+    getSentEmailReminderSlotsForDueDate(claimedTask).includes(claimedSlot)
   ) {
     await releaseTaskEmailReminderClaim(database, taskId, claimToken);
     return "skipped";
@@ -237,6 +299,7 @@ export async function sendTaskDueTomorrowEmail(
     title: claimedTask.title,
     dueDate: claimedTask.dueDate,
     appUrl,
+    slot: claimedSlot,
   });
   try {
     await transporter.sendMail({
@@ -256,6 +319,12 @@ export async function sendTaskDueTomorrowEmail(
     throw deliveryError;
   }
 
+  const nextSlots = [
+    ...new Set([
+      ...getSentEmailReminderSlotsForDueDate(claimedTask),
+      claimedSlot,
+    ]),
+  ];
   const updated = await database.task.updateMany({
     where: {
       id: claimedTask.id,
@@ -265,13 +334,11 @@ export async function sendTaskDueTomorrowEmail(
       deletedAt: null,
       archived: false,
       status: { in: reminderStatuses },
-      OR: [
-        { emailReminderSentFor: null },
-        { emailReminderSentFor: { not: claimedTask.dueDate } },
-      ],
+      OR: buildUnsentSlotWhere(claimedTask.dueDate, claimedSlot),
     },
     data: {
       emailReminderSentFor: claimedTask.dueDate,
+      emailReminderSentSlots: nextSlots,
       emailReminderClaimToken: null,
       emailReminderClaimedAt: null,
     },

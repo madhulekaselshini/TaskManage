@@ -33,7 +33,6 @@ const routeMethods = [
   ["GET", "/api/projects/test-project"],
   ["PATCH", "/api/projects/test-project"],
   ["DELETE", "/api/projects/test-project"],
-  ["GET", "/api/progression"],
   ["GET", "/api/push-subscriptions"],
   ["POST", "/api/push-subscriptions"],
   ["DELETE", "/api/push-subscriptions"],

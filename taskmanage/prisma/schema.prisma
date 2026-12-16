@@ -47,6 +47,7 @@ model Task {
   userId                String
   reminderSentFor       DateTime?       @db.Date
   emailReminderSentFor  DateTime?       @db.Date
+  emailReminderSentSlots String[]       @default([])
   emailReminderClaimToken String?
   emailReminderClaimedAt DateTime?
   frequency             TaskFrequency   @default(NONE)

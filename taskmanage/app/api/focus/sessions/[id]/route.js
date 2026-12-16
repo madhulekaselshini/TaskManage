@@ -67,21 +67,15 @@ async function handlePATCH(request, { params }) {
   }
 
   const completionChanged = Object.hasOwn(validation.data, "isCompleted") && validation.data.isCompleted !== existing.isCompleted;
-  const elapsedSeconds = validation.data.elapsedSeconds ?? existing.elapsedSeconds;
-  const xpAwarded = validation.data.isCompleted === true
-    ? Math.max(existing.xpAwarded, Math.max(1, Math.floor(elapsedSeconds / 60)))
-    : validation.data.isCompleted === false
-      ? 0
-      : existing.xpAwarded;
   const result = await prisma.$transaction(async (transaction) => {
     const changed = await transaction.focusSession.updateMany({
       where: { id, userId, status: "FINISHED", isCompleted: existing.isCompleted },
-      data: { ...validation.data, xpAwarded },
+      data: { ...validation.data, xpAwarded: 0 },
     });
     if (!changed.count) return null;
     const updated = await transaction.focusSession.findFirst({ where: { id, userId }, select: focusSessionSelection });
-    const progression = completionChanged ? await refreshProgression(transaction, userId, timeZone) : null;
-    return { updated, progression };
+    if (completionChanged) await refreshProgression(transaction, userId, timeZone);
+    return { updated };
   });
   if (!result) return Response.json({ error: "Focus session changed; refresh and try again." }, { status: 409 });
 
@@ -89,7 +83,6 @@ async function handlePATCH(request, { params }) {
     id: result.updated.id,
     isCompleted: result.updated.isCompleted,
     session: toFocusSessionResponse(result.updated),
-    ...(result.progression ? { progression: result.progression } : {}),
   });
 }
 

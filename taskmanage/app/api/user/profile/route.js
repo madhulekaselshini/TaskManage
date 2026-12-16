@@ -13,36 +13,28 @@ async function handleGET() {
   if (!userId) return Response.json({ error: "Sign in to view your profile." }, { status: 401 });
   const timeZone = await getUserTimeZone(userId);
   await prisma.$transaction((transaction) => refreshProgression(transaction, userId, timeZone));
-  const [user, focus, projects, focusEvents] = await Promise.all([
+  const [user, focus] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: {
-        name: true, email: true, timeZone: true, preferredFocusDurationMinutes: true,
-        avatarColor: true, totalXp: true, level: true, rankTitle: true,
-        currentStreak: true, longestStreak: true,
-        taskCompletionLogs: { orderBy: { completedAt: "desc" }, take: 20, select: { id: true, taskTitle: true, completedAt: true, xpAwarded: true, reversedAt: true } },
-        achievements: { orderBy: { unlockedAt: "desc" }, select: { id: true, achievementKey: true, unlockedAt: true, rewardXp: true } },
+        name: true,
+        email: true,
+        timeZone: true,
+        preferredFocusDurationMinutes: true,
+        avatarColor: true,
+        currentStreak: true,
+        longestStreak: true,
       },
     }),
     prisma.focusSession.aggregate({
       where: { userId, status: "FINISHED", isCompleted: true },
       _sum: { elapsedSeconds: true },
     }),
-    prisma.project.findMany({ where: { userId, completionXpAwarded: true }, select: { title: true, completionXp: true, updatedAt: true } }),
-    prisma.focusSession.findMany({ where: { userId, status: "FINISHED", isCompleted: true, xpAwarded: { gt: 0 } }, select: { id: true, startedAt: true, xpAwarded: true, task: { select: { title: true } } }, orderBy: { startedAt: "desc" }, take: 30 }),
   ]);
   if (!user) return Response.json({ error: "Profile not found." }, { status: 404 });
   return Response.json({
     profile: {
       ...user,
-      xpHistory: [
-        ...user.taskCompletionLogs.map((entry) => ({ id: entry.id, title: entry.reversedAt ? `Reopened: ${entry.taskTitle}` : entry.taskTitle, occurredAt: (entry.reversedAt || entry.completedAt).toISOString(), xp: entry.reversedAt ? -entry.xpAwarded : entry.xpAwarded, type: "task" })),
-        ...focusEvents.map((entry) => ({ id: entry.id, title: entry.task?.title || "Focus session", occurredAt: entry.startedAt.toISOString(), xp: entry.xpAwarded, type: "focus" })),
-        ...user.achievements.map((entry) => ({ id: entry.id, title: entry.achievementKey.replaceAll("_", " "), occurredAt: entry.unlockedAt.toISOString(), xp: entry.rewardXp, type: "achievement" })),
-        ...projects.map((project, index) => ({ id: `project-${index}`, title: project.title, occurredAt: project.updatedAt.toISOString(), xp: project.completionXp, type: "project" })),
-      ].sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt)).slice(0, 30),
-      taskCompletionLogs: undefined,
-      achievements: user.achievements.map((entry) => ({ ...entry, unlockedAt: entry.unlockedAt.toISOString() })),
       focusSeconds: focus._sum.elapsedSeconds || 0,
     },
   });

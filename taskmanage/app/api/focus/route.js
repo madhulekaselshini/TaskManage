@@ -201,7 +201,7 @@ async function handlePOST(request) {
     }
 
     const durationSeconds = durationMinutes * 60;
-    const { session, progression } = await prisma.$transaction(async (transaction) => {
+    const session = await prisma.$transaction(async (transaction) => {
       const createdSession = await transaction.focusSession.create({
         data: {
         userId,
@@ -213,18 +213,18 @@ async function handlePOST(request) {
         status: "FINISHED",
         source: "MANUAL",
         isCompleted: true,
-        xpAwarded: durationMinutes,
+        xpAwarded: 0,
         taskId: validation.data.taskId ?? null,
         projectId: validation.data.projectId ?? null,
         },
         select: focusSessionSelection,
       });
-      const updatedProgression = await refreshProgression(transaction, userId, timeZone);
-      return { session: createdSession, progression: updatedProgression };
+      await refreshProgression(transaction, userId, timeZone);
+      return createdSession;
     });
 
     return Response.json(
-      { session: toFocusSessionResponse(session), progression },
+      { session: toFocusSessionResponse(session) },
       { status: 201 },
     );
   }

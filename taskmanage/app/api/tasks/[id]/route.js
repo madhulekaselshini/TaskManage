@@ -139,6 +139,7 @@ async function handlePATCH(request, { params }) {
         ...(dueDateChanged
           ? {
               emailReminderSentFor: null,
+              emailReminderSentSlots: [],
               emailReminderClaimToken: null,
               emailReminderClaimedAt: null,
             }

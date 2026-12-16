@@ -9,7 +9,6 @@ const PAGE_SIZE = 20;
 const sourceRanks = {
   activity: 3,
   focus: 2,
-  achievement: 1,
 };
 
 function decodeCursor(value) {
@@ -102,28 +101,11 @@ function toTimelineFocusSession(session) {
   };
 }
 
-function toTimelineAchievement(achievement) {
-  const label = achievement.achievementKey
-    .replaceAll(/[_-]+/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-
-  return {
-    id: `achievement:${achievement.id}`,
-    rawId: achievement.id,
-    rank: sourceRanks.achievement,
-    type: "ACHIEVEMENT",
-    action: "ACHIEVEMENT_UNLOCKED",
-    title: label,
-    createdAt: achievement.unlockedAt.toISOString(),
-    rewardXp: achievement.rewardXp,
-  };
-}
-
 async function handleTimelineGET(userId, searchParams) {
   const timeZone = await getUserTimeZone(userId);
   await prisma.$transaction((transaction) => refreshProgression(transaction, userId, timeZone));
   const category = searchParams.get("category") ?? "all";
-  if (!["all", "completions", "milestones", "deleted"].includes(category)) {
+  if (!["all", "completions", "deleted"].includes(category)) {
     return Response.json({ error: "Choose a valid timeline filter." }, { status: 400 });
   }
 
@@ -139,28 +121,22 @@ async function handleTimelineGET(userId, searchParams) {
       ? { action: "TASK_COMPLETED" }
       : category === "deleted"
         ? { action: { in: ["TASK_DELETED", "TASK_RESTORED"] } }
-        : category === "milestones"
-          ? { action: "LEVEL_REACHED" }
-        : {}),
+        : { action: { not: "LEVEL_REACHED" } }),
   };
-  const includeTaskEvents = true;
   const includeFocusSessions = category === "all" || category === "completions";
-  const includeAchievements = category === "all" || category === "milestones";
 
-  const [activities, sessions, achievements, progressionUser] = await Promise.all([
-    includeTaskEvents
-      ? prisma.taskActivity.findMany({
-          where: withCursor(
-            taskWhere,
-            cursor,
-            sourceRanks.activity,
-            "createdAt",
-          ),
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: PAGE_SIZE + 1,
-          select: { id: true, action: true, taskTitle: true, createdAt: true },
-        })
-      : [],
+  const [activities, sessions, streakUser] = await Promise.all([
+    prisma.taskActivity.findMany({
+      where: withCursor(
+        taskWhere,
+        cursor,
+        sourceRanks.activity,
+        "createdAt",
+      ),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: PAGE_SIZE + 1,
+      select: { id: true, action: true, taskTitle: true, createdAt: true },
+    }),
     includeFocusSessions
       ? prisma.focusSession.findMany({
           where: withCursor(
@@ -187,28 +163,10 @@ async function handleTimelineGET(userId, searchParams) {
           },
         })
       : [],
-    includeAchievements
-      ? prisma.userAchievement.findMany({
-          where: withCursor(
-            { userId },
-            cursor,
-            sourceRanks.achievement,
-            "unlockedAt",
-          ),
-          orderBy: [{ unlockedAt: "desc" }, { id: "desc" }],
-          take: PAGE_SIZE + 1,
-          select: {
-            id: true,
-            achievementKey: true,
-            unlockedAt: true,
-            rewardXp: true,
-          },
-        })
-      : [],
-    category === "all" || category === "milestones"
+    category === "all"
       ? prisma.user.findUnique({
           where: { id: userId },
-          select: { level: true, rankTitle: true, currentStreak: true, longestStreak: true, updatedAt: true },
+          select: { currentStreak: true, longestStreak: true },
         })
       : null,
   ]);
@@ -216,7 +174,6 @@ async function handleTimelineGET(userId, searchParams) {
   const events = [
     ...activities.map(toTimelineActivity),
     ...sessions.map(toTimelineFocusSession),
-    ...achievements.map(toTimelineAchievement),
   ].sort(compareEvents);
   const page = events.slice(0, PAGE_SIZE);
   const hasMore = events.length > PAGE_SIZE;
@@ -229,8 +186,8 @@ async function handleTimelineGET(userId, searchParams) {
   return Response.json({
     activities: page.map(({ rawId, rank, ...event }) => event),
     nextCursor,
-    progression: progressionUser
-      ? { level: progressionUser.level, rankTitle: progressionUser.rankTitle, currentStreak: progressionUser.currentStreak, longestStreak: progressionUser.longestStreak }
+    progression: streakUser
+      ? { currentStreak: streakUser.currentStreak, longestStreak: streakUser.longestStreak }
       : null,
   });
 }
@@ -273,12 +230,15 @@ async function handleGET(request) {
     ...(retainedTasks.length
       ? [{ taskId: { in: retainedTasks.map(({ id }) => id) } }]
       : []),
-    { taskId: null, action: "LEVEL_REACHED" },
     ...legacyTaskActivityFilters,
   ];
+  if (activityFilters.length === 0) {
+    return Response.json({ activities: [] });
+  }
   const activities = await prisma.taskActivity.findMany({
     where: {
       userId,
+      action: { not: "LEVEL_REACHED" },
       OR: activityFilters,
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],

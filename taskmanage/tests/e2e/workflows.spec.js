@@ -13,11 +13,8 @@ test("completes a Today task and undoes the completion", async ({ page }) => {
   await expect(
     page.getByRole("checkbox", { name: `Reopen ${taskTitle}` }),
   ).toBeChecked();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  const achievementDialog = page.getByRole("dialog", {
-    name: "Achievement unlocked!",
-  });
-  await achievementDialog.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: `Complete ${taskTitle}` }),
@@ -81,11 +78,7 @@ test("separates All Tasks bulk selection from task completion", async ({
     name: `Select ${completeTitle}`,
   });
   await completionCheckbox.click();
-  const achievementDialog = page.getByRole("dialog", {
-    name: "Achievement unlocked!",
-  });
-  await expect(achievementDialog).toBeVisible();
-  await achievementDialog.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     allTasks.getByRole("checkbox", { name: `Reopen ${completeTitle}` }),
   ).toBeChecked();

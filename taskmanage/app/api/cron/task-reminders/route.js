@@ -11,7 +11,7 @@ import {
   createTaskReminderTransporter,
   getTaskEmailReminderConfig,
   getTaskManageUrl,
-  isTaskEmailReminderDueForUser,
+  hasPendingEmailReminderSlotForUser,
   sendTaskDueTomorrowEmail,
 } from "@/lib/task-email-reminders";
 import { shouldSendImmediateReminder } from "@/lib/task-reminders";
@@ -87,6 +87,7 @@ async function handleGET(request) {
             id: true,
             dueDate: true,
             emailReminderSentFor: true,
+            emailReminderSentSlots: true,
             user: { select: { timeZone: true } },
           },
         });
@@ -94,13 +95,7 @@ async function handleGET(request) {
         lastId = candidates[candidates.length - 1].id;
 
         for (const candidate of candidates) {
-          if (
-            !isTaskEmailReminderDueForUser(
-              { dueDate: candidate.dueDate, user: candidate.user },
-              now,
-            ) ||
-            candidate.emailReminderSentFor?.getTime() === candidate.dueDate.getTime()
-          ) {
+          if (!hasPendingEmailReminderSlotForUser(candidate, now)) {
             continue;
           }
 

@@ -208,7 +208,6 @@ export default function TaskDashboard({
 
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
-  const [progressionCelebration, setProgressionCelebration] = useState(null);
   const [undoCompletion, setUndoCompletion] = useState(null);
   const [reminderNotice, setReminderNotice] = useState("");
   const [isBusy, setIsBusy] = useState(false);
@@ -833,15 +832,6 @@ export default function TaskDashboard({
     today,
   ]);
 
-  function announceProgression(progression) {
-    if (!progression) return false;
-    setActionNotice(`${progression.xpDelta >= 0 ? "+" : ""}${progression.xpDelta} XP · Level ${progression.level} · ${progression.rankTitle}`);
-    if (progression.levelUp || progression.newAchievements?.length) {
-      setProgressionCelebration(progression);
-    }
-    return true;
-  }
-
   async function addTask(taskDetails) {
     setActionError("");
     setActionNotice("");
@@ -860,7 +850,7 @@ export default function TaskDashboard({
       setFormVersion((currentVersion) => currentVersion + 1);
       setActivityRefreshKey((currentVersion) => currentVersion + 1);
       refreshProjectsAndGoals();
-      if (!announceProgression(data.progression)) setActionNotice("Task created.");
+      setActionNotice("Task created.");
       setReminderNotice(data.reminderWarning || "");
       setIsCreateTaskOpen(false);
       setDraftTaskDefaults(null);
@@ -909,9 +899,7 @@ export default function TaskDashboard({
         return updatedTasks;
       });
       setActionNotice(
-        data.progression
-          ? `${data.progression.xpDelta >= 0 ? "+" : ""}${data.progression.xpDelta} XP · Level ${data.progression.level} · ${data.progression.rankTitle}`
-          : data.nextTask
+        data.nextTask
           ? "Next occurrence added to your task list."
           : data.removedNextTaskId
             ? "Task reopened; its pending next occurrence was removed."
@@ -921,9 +909,6 @@ export default function TaskDashboard({
                 : "Task unarchived."
               : "",
       );
-      if (data.progression?.levelUp || data.progression?.newAchievements?.length) {
-        setProgressionCelebration(data.progression);
-      }
       setReminderNotice(data.reminderWarning || "");
       return data;
     } catch (error) {
@@ -1185,7 +1170,6 @@ export default function TaskDashboard({
         };
         setActionNotice(labelMap[action] || "Tasks updated.");
       }
-      announceProgression(data.progression);
 
       setSelectedTaskIds([]);
       setPendingBulkDelete(false);
@@ -1971,24 +1955,6 @@ export default function TaskDashboard({
         onConfirm={confirmTaskDelete}
         onCancel={() => setPendingDeleteTask(null)}
       />
-
-      {progressionCelebration && (
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/55 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProgressionCelebration(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="progression-celebration-heading" className="progression-modal-card w-full max-w-md rounded-2xl border border-subtle bg-card p-6 text-center shadow-2xl">
-            <p className="text-3xl" aria-hidden="true">{progressionCelebration.levelUp ? "✦" : "✧"}</p>
-            <h2 id="progression-celebration-heading" className="mt-2 text-2xl font-bold text-primary">
-              {progressionCelebration.levelUp ? `Level ${progressionCelebration.level}!` : "Achievement unlocked!"}
-            </h2>
-            <p className="mt-2 text-secondary">{progressionCelebration.rankTitle} · {progressionCelebration.totalXp.toLocaleString()} total XP</p>
-            {progressionCelebration.newAchievements?.length > 0 && (
-              <ul className="mt-4 space-y-2 text-sm text-primary">
-                {progressionCelebration.newAchievements.map((achievement) => <li key={achievement.key} className="rounded-lg bg-surface p-3"><strong>{achievement.title}</strong><span className="ml-2 text-accent-amber">+{achievement.rewardXp} XP</span></li>)}
-              </ul>
-            )}
-            <button type="button" autoFocus onClick={() => setProgressionCelebration(null)} className="mt-5 rounded-lg bg-accent-blue px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Continue</button>
-          </section>
-        </div>
-      )}
 
       <ConfirmDialog
         open={pendingBulkDelete}

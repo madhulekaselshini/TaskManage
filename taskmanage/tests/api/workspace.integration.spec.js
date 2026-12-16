@@ -67,7 +67,6 @@ test("covers project, goal, saved-view, profile, export, backup, and Coach APIs"
   ).toBe(409);
 
   expect((await api(page, "/api/activity")).status).toBe(200);
-  expect((await api(page, "/api/progression")).status).toBe(200);
   const backup = await api(page, "/api/backup");
   expect(backup.body.format).toBe("taskmanage-backup");
   expect(backup.body.data.tasks.length).toBeGreaterThan(0);

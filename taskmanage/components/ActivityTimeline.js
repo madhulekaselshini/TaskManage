@@ -8,7 +8,6 @@ import TaskStreakSummary from "./TaskStreakSummary";
 const filters = [
   { id: "all", label: "All" },
   { id: "completions", label: "Completions" },
-  { id: "milestones", label: "Milestones & Levels" },
   { id: "deleted", label: "Deleted / Restored" },
 ];
 
@@ -23,8 +22,6 @@ const eventLabels = {
   TASK_DELETED: "Deleted",
   NEXT_OCCURRENCE_CREATED: "Next occurrence scheduled",
   FOCUS_SESSION_FINISHED: "Focus session",
-  ACHIEVEMENT_UNLOCKED: "Milestone unlocked",
-  LEVEL_REACHED: "Level reached",
 };
 
 async function requestActivities(category, cursor, signal) {
@@ -180,7 +177,7 @@ export default function ActivityTimeline({ tasks, timeZone, refreshKey = 0 }) {
             Activity timeline
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Task progress, focus sessions, and earned milestones in {timeZone}.
+            Task progress and focus sessions in {timeZone}.
           </p>
           <div
             aria-label="Filter activity timeline"
@@ -232,22 +229,18 @@ export default function ActivityTimeline({ tasks, timeZone, refreshKey = 0 }) {
                   className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
                     activity.type === "FOCUS_SESSION"
                       ? "bg-violet-100 text-violet-700"
-                      : activity.type === "ACHIEVEMENT"
-                        ? "bg-amber-100 text-amber-800"
-                        : activity.action === "TASK_COMPLETED"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : activity.action === "TASK_DELETED"
-                            ? "bg-rose-100 text-rose-700"
-                            : "bg-blue-100 text-blue-700"
+                      : activity.action === "TASK_COMPLETED"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : activity.action === "TASK_DELETED"
+                          ? "bg-rose-100 text-rose-700"
+                          : "bg-blue-100 text-blue-700"
                   }`}
                 >
                   {activity.type === "FOCUS_SESSION"
                     ? "F"
-                    : activity.type === "ACHIEVEMENT"
-                      ? "★"
-                      : activity.action === "TASK_COMPLETED"
-                        ? "✓"
-                        : "•"}
+                    : activity.action === "TASK_COMPLETED"
+                      ? "✓"
+                      : "•"}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -269,11 +262,6 @@ export default function ActivityTimeline({ tasks, timeZone, refreshKey = 0 }) {
                     <p className="mt-1 text-xs text-slate-500">
                       {formatDuration(activity.elapsedSeconds)} focused
                       {activity.source === "MANUAL" ? " · Manually recorded" : ""}
-                    </p>
-                  )}
-                  {activity.type === "ACHIEVEMENT" && activity.rewardXp > 0 && (
-                    <p className="mt-1 text-xs font-medium text-amber-700">
-                      +{activity.rewardXp} XP
                     </p>
                   )}
                 </div>

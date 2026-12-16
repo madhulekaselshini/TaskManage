@@ -1,0 +1,2 @@
+ALTER TABLE "Task"
+ADD COLUMN "emailReminderSentSlots" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
