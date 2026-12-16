@@ -57,7 +57,7 @@ export default function TodayTaskList({
         </p>
       ) : todayTasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-subtle bg-card px-5 py-8 text-center">
-          <p className="font-semibold text-primary">Nothing due today</p>
+          <p className="font-semibold text-primary">You do not have any tasks for due today</p>
           <p className="mt-1 text-sm text-secondary">You&apos;re clear for now. Add a task whenever you&apos;re ready.</p>
         </div>
       ) : (

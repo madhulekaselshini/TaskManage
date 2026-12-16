@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getTasksDueToday,
   matchesDueDateFilter,
   sortTasks,
   validateSavedFilterViewInput,
@@ -63,4 +64,22 @@ test("validates saved filter view payloads", () => {
   assert.equal(result.data.filters.dueDateFilter, "OVERDUE");
   assert.equal(result.data.filters.sortBy, "overdue_first");
   assert.match(validateSavedFilterViewInput({ name: "", filters: {} }).error, /between 1 and 60/);
+});
+
+test("returns only active tasks due on the current date with incomplete tasks first", () => {
+  const today = "2026-12-16";
+  const tasks = [
+    { id: "past", archived: false, dueDate: "2026-12-15", priority: "HIGH", status: "PENDING", createdAt: "2026-12-10T10:00:00.000Z" },
+    { id: "future", archived: false, dueDate: "2026-12-17", priority: "HIGH", status: "PENDING", createdAt: "2026-12-10T10:00:00.000Z" },
+    { id: "archived-today", archived: true, dueDate: today, priority: "HIGH", status: "PENDING", createdAt: "2026-12-10T10:00:00.000Z" },
+    { id: "done-today", archived: false, dueDate: today, priority: "HIGH", status: "COMPLETED", createdAt: "2026-12-10T10:00:00.000Z" },
+    { id: "low-today", archived: false, dueDate: today, priority: "LOW", status: "PENDING", createdAt: "2026-12-10T10:00:00.000Z" },
+    { id: "high-today", archived: false, dueDate: today, priority: "HIGH", status: "IN_PROGRESS", createdAt: "2026-12-10T10:00:00.000Z" },
+  ];
+
+  assert.deepEqual(
+    getTasksDueToday(tasks, today).map((task) => task.id),
+    ["high-today", "low-today", "done-today"],
+  );
+  assert.deepEqual(getTasksDueToday([], today), []);
 });

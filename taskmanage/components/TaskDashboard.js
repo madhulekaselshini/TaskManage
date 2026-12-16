@@ -13,6 +13,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import TaskList from "./TaskList";
 import TaskForm from "./TaskForm";
 import TodayCockpit from "./TodayCockpit";
+import TodayDueTasks from "./TodayDueTasks";
 import TodayTaskList from "./TodayTaskList";
 import CalendarView from "./CalendarView";
 import RecentActivity from "./RecentActivity";
@@ -1470,6 +1471,22 @@ export default function TaskDashboard({
             </>
           ) : null}
 
+          {activeView === "all" && (
+            <TodayDueTasks
+              tasks={tasks}
+              today={today}
+              projects={projects}
+              goals={goals}
+              isLoading={isLoading}
+              loadError={loadError}
+              busyTaskIds={busyTaskIds}
+              onSave={updateTask}
+              onDelete={requestTaskDelete}
+              onToggleComplete={toggleTaskCompletion}
+              onStartFocus={startFocusForTask}
+            />
+          )}
+
           {isTaskListView && (
             <section aria-labelledby="task-list-heading" className="mt-8 space-y-4">
               <div className="flex flex-col gap-3 rounded-xl border border-subtle bg-card p-4 shadow-sm">
@@ -1479,7 +1496,7 @@ export default function TaskDashboard({
                       id="task-list-heading"
                       className="text-xl font-semibold text-slate-900"
                     >
-                      {viewTitles[activeView]}
+                      {activeView === "all" ? "All tasks" : viewTitles[activeView]}
                     </h2>
                     <p className="mt-0.5 text-sm text-slate-500">
                       {visibleTasks.length}{" "}

@@ -144,6 +144,22 @@ export function sortTasks(tasks, sortBy = "newest", today = "") {
   return list;
 }
 
+/**
+ * Return active (non-archived) tasks due on `today`, with incomplete tasks
+ * ordered before completed ones by priority and recency.
+ */
+export function getTasksDueToday(tasks, today) {
+  if (!Array.isArray(tasks) || !today) {
+    return [];
+  }
+
+  return sortTasks(
+    tasks.filter((task) => !task.archived && task.dueDate === today),
+    "overdue_first",
+    today,
+  );
+}
+
 export function validateSavedFilterViewInput(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { error: "Saved filter view data must be an object." };
