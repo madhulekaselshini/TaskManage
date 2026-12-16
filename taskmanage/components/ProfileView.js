@@ -82,14 +82,6 @@ export default function ProfileView() {
           <article className="rounded-xl border border-subtle bg-card p-4"><p className="text-sm text-secondary">Current streak</p><p className="mt-1 text-xl font-bold text-primary">{profile.currentStreak} days</p></article>
           <article className="rounded-xl border border-subtle bg-card p-4"><p className="text-sm text-secondary">Longest streak · Focus logged</p><p className="mt-1 text-xl font-bold text-primary">{profile.longestStreak} days · {formatFocus(profile.focusSeconds)}</p></article>
         </section>
-        <section className="mt-5 rounded-2xl border border-subtle bg-card p-5 sm:p-6">
-          <h2 className="text-lg font-semibold text-primary">Unlocked achievements</h2>
-          {profile.achievements.length ? <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{profile.achievements.map((achievement) => <article key={achievement.id} className="rounded-xl border border-subtle bg-surface p-4"><p className="font-semibold text-primary">{niceName(achievement.achievementKey)}</p><p className="mt-1 text-sm text-secondary">Unlocked {new Intl.DateTimeFormat(undefined, { timeZone: profile.timeZone, dateStyle: "medium" }).format(new Date(achievement.unlockedAt))}</p><p className="mt-2 text-xs font-semibold text-accent-amber">+{achievement.rewardXp} XP</p></article>)}</div> : <p className="mt-3 text-sm text-secondary">Achievements will appear here when you unlock them.</p>}
-        </section>
-        <section className="mt-5 rounded-2xl border border-subtle bg-card p-5 sm:p-6">
-          <h2 className="text-lg font-semibold text-primary">XP history</h2>
-          {profile.xpHistory.length ? <ol className="mt-4 divide-y divide-subtle">{profile.xpHistory.map((item) => <li key={item.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium text-primary">{item.title}</p><p className="mt-1 text-xs text-muted">{niceName(item.type)} · {new Intl.DateTimeFormat(undefined, { timeZone: profile.timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(item.occurredAt))}</p></div><span className={`shrink-0 font-semibold ${item.xp < 0 ? "text-accent-red" : "text-accent-amber"}`}>{item.xp > 0 ? "+" : ""}{item.xp} XP</span></li>)}</ol> : <p className="mt-3 text-sm text-secondary">XP events will appear here as they are recorded.</p>}
-        </section>
       </>}
       {error && <p role="alert" className="mt-4 text-sm text-accent-red">{error}</p>}
       {message && <p role="status" className="mt-4 text-sm text-accent-green">{message}</p>}
