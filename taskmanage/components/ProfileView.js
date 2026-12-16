@@ -78,9 +78,7 @@ export default function ProfileView() {
             <div className="sm:col-span-2"><button disabled={saving} className="rounded-lg bg-accent-blue px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving ? "Saving…" : "Save profile"}</button></div>
           </form>
         </section>
-        <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <article className="rounded-xl border border-subtle bg-card p-4"><p className="text-sm text-secondary">Rank · Level</p><p className="mt-1 text-xl font-bold text-primary">{profile.rankTitle} · {profile.level}</p></article>
-          <article className="rounded-xl border border-subtle bg-card p-4"><p className="text-sm text-secondary">Total XP</p><p className="mt-1 text-xl font-bold text-primary">{profile.totalXp.toLocaleString()} XP</p></article>
+        <section className="mt-5 grid gap-3 sm:grid-cols-2">
           <article className="rounded-xl border border-subtle bg-card p-4"><p className="text-sm text-secondary">Current streak</p><p className="mt-1 text-xl font-bold text-primary">{profile.currentStreak} days</p></article>
           <article className="rounded-xl border border-subtle bg-card p-4"><p className="text-sm text-secondary">Longest streak · Focus logged</p><p className="mt-1 text-xl font-bold text-primary">{profile.longestStreak} days · {formatFocus(profile.focusSeconds)}</p></article>
         </section>
