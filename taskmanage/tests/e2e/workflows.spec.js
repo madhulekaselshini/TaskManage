@@ -24,6 +24,144 @@ test("completes a Today task and undoes the completion", async ({ page }) => {
   ).not.toBeChecked();
 });
 
+test("separates All Tasks bulk selection from task completion", async ({
+  page,
+}) => {
+  const starterTitle = "Bulk selection starter";
+  const moveTitle = "Bulk selection move task";
+  const deleteTitle = "Bulk selection delete task";
+  const completeTitle = "Bulk selection completion task";
+  await createWorkspace(page, { firstTaskTitle: starterTitle });
+
+  for (const title of [moveTitle, deleteTitle, completeTitle]) {
+    const result = await api(page, "/api/tasks", "POST", { title });
+    expect(result.status).toBe(201);
+  }
+  const projectResult = await api(page, "/api/projects", "POST", {
+    title: "Bulk selection destination",
+  });
+  expect(projectResult.status).toBe(201);
+
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const allTasks = page.locator('section[aria-labelledby="task-list-heading"]');
+  const todayTasks = page.locator(
+    'section[aria-labelledby="due-today-tasks-heading"]',
+  );
+  await expect(allTasks.getByRole("heading", { name: "All tasks" }))
+    .toBeVisible();
+
+  for (const title of [moveTitle, deleteTitle, completeTitle]) {
+    await expect(
+      allTasks.getByRole("checkbox", { name: `Select ${title}` }),
+    ).toHaveCount(0);
+    await expect(
+      allTasks.getByRole("checkbox", { name: `Mark ${title} as complete` }),
+    ).not.toBeChecked();
+  }
+  await expect(
+    todayTasks.getByRole("checkbox", { name: `Select ${starterTitle}` }),
+  ).toHaveCount(0);
+  await expect(
+    todayTasks.getByRole("checkbox", { name: `Mark ${starterTitle} as complete` }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Select Tasks" }).click();
+  await expect(page.getByRole("button", { name: "Cancel Selection" }))
+    .toHaveAttribute("aria-pressed", "true");
+
+  const completionCheckbox = allTasks.getByRole("checkbox", {
+    name: `Mark ${completeTitle} as complete`,
+  });
+  const completionSelection = allTasks.getByRole("checkbox", {
+    name: `Select ${completeTitle}`,
+  });
+  await completionCheckbox.click();
+  const achievementDialog = page.getByRole("dialog", {
+    name: "Achievement unlocked!",
+  });
+  await expect(achievementDialog).toBeVisible();
+  await achievementDialog.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    allTasks.getByRole("checkbox", { name: `Reopen ${completeTitle}` }),
+  ).toBeChecked();
+  await expect(completionSelection).not.toBeChecked();
+  await expect(page.getByRole("region", { name: "Bulk task actions" }))
+    .toHaveCount(0);
+
+  await allTasks.getByRole("checkbox", { name: `Select ${moveTitle}` }).check();
+  await allTasks.getByRole("checkbox", { name: `Select ${deleteTitle}` }).check();
+  const bulkActions = page.getByRole("region", { name: "Bulk task actions" });
+  await expect(bulkActions.getByText("2 selected")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await expect(
+    allTasks.getByRole("checkbox", { name: `Mark ${moveTitle} as complete` }),
+  ).not.toBeChecked();
+  await expect(
+    allTasks.getByRole("checkbox", { name: `Mark ${deleteTitle} as complete` }),
+  ).not.toBeChecked();
+
+  let bulkRequestCount = 0;
+  page.on("request", (request) => {
+    if (
+      new URL(request.url()).pathname === "/api/tasks/bulk" &&
+      request.method() === "POST"
+    ) {
+      bulkRequestCount += 1;
+    }
+  });
+
+  await bulkActions
+    .getByLabel("Destination project for selected tasks")
+    .selectOption(projectResult.body.project.id);
+  await bulkActions.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByText("Selected tasks moved.")).toBeVisible();
+  await expect(bulkActions).toHaveCount(0);
+
+  const movedTasks = await api(page, "/api/tasks");
+  expect(movedTasks.status).toBe(200);
+  for (const title of [moveTitle, deleteTitle]) {
+    expect(
+      movedTasks.body.tasks.find((task) => task.title === title)?.projectId,
+    ).toBe(projectResult.body.project.id);
+  }
+
+  await allTasks.getByRole("checkbox", { name: `Select ${deleteTitle}` }).check();
+  await bulkActions.getByRole("button", { name: "Delete", exact: true }).click();
+  const deleteDialog = page.getByRole("alertdialog", {
+    name: "Move 1 tasks to Deleted History?",
+  });
+  await deleteDialog
+    .getByRole("button", { name: "Move selected to Deleted" })
+    .click();
+  await expect(page.getByText("1 tasks moved to Deleted History.")).toBeVisible();
+  await expect(bulkActions).toHaveCount(0);
+  expect(bulkRequestCount).toBe(2);
+
+  await allTasks.getByRole("checkbox", { name: `Select ${starterTitle}` }).check();
+  await expect(bulkActions.getByText("1 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel Selection" }).click();
+  await expect(page.getByRole("button", { name: "Select Tasks" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(allTasks.getByRole("checkbox", { name: /^Select / })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Select Tasks" }).click();
+  await expect(allTasks.locator('input[aria-label^="Select "]:checked'))
+    .toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Bulk task actions" }))
+    .toHaveCount(0);
+});
+
 test("repeatedly navigates between Profile and workspace routes", async ({
   page,
 }) => {

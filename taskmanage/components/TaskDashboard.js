@@ -170,6 +170,7 @@ export default function TaskDashboard({
   const [isSavingView, setIsSavingView] = useState(false);
 
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
+  const [isBulkSelectionMode, setIsBulkSelectionMode] = useState(false);
   const [bulkTargetProjectId, setBulkTargetProjectId] = useState("");
   const [isBulkBusy, setIsBulkBusy] = useState(false);
   const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
@@ -245,6 +246,7 @@ export default function TaskDashboard({
       );
     }
     setSelectedTaskIds([]);
+    setIsBulkSelectionMode(false);
     setActiveView(view);
     if (typeof window !== "undefined") {
       const targetPath = viewPaths[view] ?? "/";
@@ -1505,6 +1507,19 @@ export default function TaskDashboard({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {activeView === "all" && (
+                      <button
+                        type="button"
+                        aria-pressed={isBulkSelectionMode}
+                        onClick={() => {
+                          setSelectedTaskIds([]);
+                          setIsBulkSelectionMode((current) => !current);
+                        }}
+                        className="rounded-lg border border-subtle px-3 py-1.5 text-xs font-semibold text-secondary hover:bg-surface"
+                      >
+                        {isBulkSelectionMode ? "Cancel Selection" : "Select Tasks"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setIsSaveViewOpen((open) => !open)}
@@ -1781,6 +1796,9 @@ export default function TaskDashboard({
                 today={today}
                 projects={projects}
                 goals={goals}
+                isBulkSelectionMode={
+                  activeView === "all" && isBulkSelectionMode
+                }
                 selectedTaskIds={selectedTaskIds}
                 onToggleSelect={toggleTaskSelection}
                 hasActiveFilters={hasActiveFilters}

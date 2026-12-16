@@ -6,6 +6,7 @@ export default function TaskList({
   today,
   projects = [],
   goals = [],
+  isBulkSelectionMode = false,
   selectedTaskIds = [],
   onToggleSelect,
   hasActiveFilters,
@@ -67,6 +68,7 @@ export default function TaskList({
           today={today}
           projects={projects}
           goals={goals}
+          isBulkSelectionMode={isBulkSelectionMode}
           isSelected={selectedTaskIds.includes(task.id)}
           onToggleSelect={onToggleSelect}
           isBusy={busyTaskIds.includes(task.id)}

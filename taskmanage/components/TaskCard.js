@@ -55,6 +55,7 @@ export default function TaskCard({
   today,
   projects = [],
   goals = [],
+  isBulkSelectionMode = false,
   isSelected = false,
   onToggleSelect,
   onSave,
@@ -145,7 +146,7 @@ export default function TaskCard({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start gap-3">
-            {onToggleSelect && (
+            {isBulkSelectionMode && onToggleSelect && (
               <input
                 type="checkbox"
                 checked={isSelected}
